@@ -85,6 +85,20 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <!-- Anti-flicker Early Theme Initializer -->
+    <script>
+      (function() {
+        try {
+          var saved = localStorage.getItem('unalm_theme');
+          if (saved === 'dark') {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="bg-slate-50 text-slate-900 font-sans antialiased selection:bg-unalm-600 selection:text-white">
     <!-- Contenido semántico para indexación por motores de búsqueda y accesibilidad sin JS -->

@@ -113,6 +113,7 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
   const [targetCategoryId, setTargetCategoryId] = useState<number | ''>('');
   const [motivoDerivacion, setMotivoDerivacion] = useState<string>('');
   const [motivoReapertura, setMotivoReapertura] = useState<string>('');
+  const [showAllTechsOverride, setShowAllTechsOverride] = useState<boolean>(false);
   const [submittingAction, setSubmittingAction] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedTechProfileId, setSelectedTechProfileId] = useState<number | null>(null);
@@ -286,6 +287,7 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
 
   const handleOpenDrawer = (ticket: Ticket, defaultAction: 'assign' | 'status' | 'derive' | 'reopen' = 'assign') => {
     setSelectedTicket(ticket);
+    setShowAllTechsOverride(false);
     setDrawerAction(defaultAction);
     setTargetTechId(ticket.tecnico_id || '');
     setTargetComplexity(ticket.complejidad || 'BAJA');
@@ -453,13 +455,102 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
 
   const pendingCount = tickets.filter((t) => t.estado === 'REPORTADO').length;
 
-  const availableTechs = technicians.filter((tec) => {
-    if (!selectedTicket?.modulo) return true;
-    if (selectedTicket.modulo === 'SERVICIOS_GENERALES') {
-      return tec.rol === 'TECNICO_SG' || tec.rol === 'SUPERVISOR_SG';
+  // Determinar la especialidad técnica del servicio seleccionado para derivar con precisión
+  const ticketSpecialty = useMemo(() => {
+    if (!selectedTicket) return null;
+    if (selectedTicket.modulo === 'SERVICIOS_GENERALES') return 'TECNICO_SG';
+
+    // 1. Si estamos en modo derivación y se cambió la categoría en el select:
+    const activeCatId = targetCategoryId || selectedTicket.categoria_id;
+    const matchedCategory = categories.find((c) => c.id === activeCatId);
+    if (matchedCategory?.rol_especialidad) {
+      return matchedCategory.rol_especialidad;
     }
-    return ['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'SUPERVISOR'].includes(tec.rol);
-  });
+
+    // 2. Mapeo inteligente de contingencia por código o nombre del servicio
+    const code = (matchedCategory?.codigo || (selectedTicket as any).categoria_codigo || '').toUpperCase();
+    const name = (matchedCategory?.nombre || selectedTicket.categoria_nombre || selectedTicket.titulo || '').toLowerCase();
+
+    if (
+      code === 'NET_WIFI' ||
+      name.includes('red') ||
+      name.includes('wifi') ||
+      name.includes('wi-fi') ||
+      name.includes('conectividad') ||
+      name.includes('eduroam')
+    ) {
+      return 'ESPECIALISTA_REDES';
+    }
+    if (
+      code === 'SYS_ACAD' ||
+      code === 'PW_DW' ||
+      name.includes('académico') ||
+      name.includes('academico') ||
+      name.includes('desarrollo') ||
+      name.includes('web') ||
+      name.includes('sistema') ||
+      name.includes('sira') ||
+      name.includes('moodle')
+    ) {
+      return 'ESPECIALISTA_DESARROLLO';
+    }
+    if (
+      code === 'AUTH_MAIL' ||
+      code === 'HW_SUPP' ||
+      code === 'DIG_SIGN' ||
+      name.includes('correo') ||
+      name.includes('cuenta') ||
+      name.includes('hardware') ||
+      name.includes('soporte') ||
+      name.includes('periférico') ||
+      name.includes('periferico') ||
+      name.includes('firma') ||
+      name.includes('certificado')
+    ) {
+      return 'TECNICO';
+    }
+
+    return null;
+  }, [selectedTicket, targetCategoryId, categories]);
+
+  const ticketSpecialtyLabel = useMemo(() => {
+    if (ticketSpecialty === 'ESPECIALISTA_REDES') return 'Redes y Conectividad';
+    if (ticketSpecialty === 'ESPECIALISTA_DESARROLLO') return 'Desarrollo Web y Sistemas';
+    if (ticketSpecialty === 'TECNICO') return 'Soporte Técnico a Usuarios';
+    if (ticketSpecialty === 'TECNICO_SG') return 'Servicios Generales e Infraestructura';
+    return 'Cualquier Especialista';
+  }, [ticketSpecialty]);
+
+  const availableTechs = useMemo(() => {
+    if (!selectedTicket?.modulo) return technicians;
+
+    // Servicios Generales
+    if (selectedTicket.modulo === 'SERVICIOS_GENERALES') {
+      return technicians.filter((tec) => tec.rol === 'TECNICO_SG' || tec.rol === 'SUPERVISOR_SG');
+    }
+
+    // Si el operador pulsó ver todos los técnicos (excepción manual)
+    if (showAllTechsOverride) {
+      return technicians.filter((tec) =>
+        ['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'SUPERVISOR'].includes(tec.rol)
+      );
+    }
+
+    // Filtrar estrictamente por la especialidad técnica requerida del servicio
+    if (ticketSpecialty === 'ESPECIALISTA_REDES') {
+      return technicians.filter((tec) => tec.rol === 'ESPECIALISTA_REDES');
+    }
+    if (ticketSpecialty === 'ESPECIALISTA_DESARROLLO') {
+      return technicians.filter((tec) => tec.rol === 'ESPECIALISTA_DESARROLLO');
+    }
+    if (ticketSpecialty === 'TECNICO') {
+      return technicians.filter((tec) => tec.rol === 'TECNICO');
+    }
+
+    return technicians.filter((tec) =>
+      ['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'SUPERVISOR'].includes(tec.rol)
+    );
+  }, [technicians, selectedTicket, ticketSpecialty, showAllTechsOverride]);
 
   const availableCategories = categories.filter((c) => {
     if (!selectedTicket?.modulo) return true;
@@ -762,7 +853,7 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse min-w-[980px]">
             <thead>
-              <tr className="bg-slate-100/80 text-slate-700 font-bold border-b border-slate-200 select-none">
+              <tr className="bg-slate-100/90 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold border-b border-slate-200 dark:border-slate-700 select-none">
                 {canSelectTickets && (
                   <th className="py-3.5 px-3 w-[42px] text-center">
                     <input
@@ -895,12 +986,12 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                     </div>
                   </th>
                 )}
-                <th className="py-3.5 px-4 text-right sticky right-0 bg-slate-100/90 backdrop-blur-xs shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.05)]">
+                <th className="py-3.5 px-4 text-right sticky right-0 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 backdrop-blur-xs shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.05)]">
                   ACCIONES
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {loading ? (
                 <TableSkeleton rows={6} columns={columnCount} />
               ) : sortedTickets.length === 0 ? (
@@ -1087,7 +1178,7 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                       </td>
                     )}
 
-                    <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap sticky right-0 bg-white group-hover:bg-slate-50 transition-colors shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.05)]">
+                    <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap sticky right-0 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 transition-colors shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.05)]">
                       {isMesaAyudaOrAdmin && (
                         <>
                           {/* En tickets resueltos: Reabrir Ticket (se retira botón derivar) */}
@@ -1646,22 +1737,48 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
 
             {/* ACTION 1: ASIGNAR TÉCNICO & COMPLEJIDAD (Mesa de Ayuda) */}
             {drawerAction === 'assign' && (
-              <form onSubmit={handleAssignTechnician} className="space-y-4 p-4 bg-slate-50 rounded-2xl border border-slate-200">
+              <form onSubmit={handleAssignTechnician} className="space-y-4 p-4 bg-slate-50 dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700">
                 <div className="space-y-1">
-                  <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                  <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100 uppercase tracking-wider">
                     Designación de Técnico & Nivel de Complejidad
                   </h3>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Seleccione el técnico asignado y el nivel de dificultad técnica del requerimiento.
                   </p>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    {selectedTicket?.modulo === 'OTIC' && targetComplexity === 'COMPLEJA'
-                      ? 'Técnico Especialista Principal / Responsable (*)'
-                      : 'Seleccionar Técnico Especialista (*)'}
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      {selectedTicket?.modulo === 'OTIC' && targetComplexity === 'COMPLEJA'
+                        ? 'Técnico Especialista Principal / Responsable (*)'
+                        : 'Seleccionar Técnico Especialista (*)'}
+                    </label>
+                    {ticketSpecialty && selectedTicket?.modulo === 'OTIC' && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllTechsOverride((prev) => !prev)}
+                        className="text-[10px] font-bold text-unalm-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                      >
+                        {showAllTechsOverride ? 'Filtrar por Especialidad' : 'Ver Todos los Técnicos'}
+                      </button>
+                    )}
+                  </div>
+
+                  {ticketSpecialty && selectedTicket?.modulo === 'OTIC' && (
+                    <div className="mb-2 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 flex items-center space-x-1.5">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                        <span>
+                          Filtro activo: <strong>{ticketSpecialtyLabel}</strong>
+                        </span>
+                      </span>
+                      <span className="text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 bg-white dark:bg-slate-800 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-700">
+                        {availableTechs.length} disponibles
+                      </span>
+                    </div>
+                  )}
+
                   <SearchableTechnicianSelect
                     technicians={availableTechs as any}
                     selectedTechId={targetTechId}
@@ -1671,12 +1788,12 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                         setAdditionalTechIds((prev) => prev.filter((aid) => aid !== id));
                       }
                     }}
-                    placeholder="Buscar especialista por nombre, taller, cargo o DNI..."
+                    placeholder={`Buscar técnico de ${ticketSpecialtyLabel}...`}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Nivel de Complejidad Técnica (*)
                   </label>
                   <select
@@ -1688,7 +1805,7 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                         setAdditionalTechIds([]);
                       }
                     }}
-                    className="w-full p-2.5 border border-slate-300 rounded-xl text-xs bg-white font-bold text-slate-800"
+                    className="w-full p-2.5 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 font-bold text-slate-800 dark:text-slate-100"
                   >
                     <option value="BAJA">Baja — Estándar</option>
                     <option value="MEDIA">Media — Mayor Dificultad</option>
@@ -1792,14 +1909,38 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nuevo Técnico Especialista de Destino (*)
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Nuevo Técnico Especialista de Destino (*)
+                    </label>
+                    {ticketSpecialty && selectedTicket?.modulo === 'OTIC' && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllTechsOverride((prev) => !prev)}
+                        className="text-[10px] font-bold text-purple-700 dark:text-purple-300 hover:underline cursor-pointer"
+                      >
+                        {showAllTechsOverride ? 'Filtrar por Especialidad' : 'Ver Todos'}
+                      </button>
+                    )}
+                  </div>
+
+                  {ticketSpecialty && selectedTicket?.modulo === 'OTIC' && (
+                    <div className="mb-2 px-3 py-1.5 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-xl flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-purple-800 dark:text-purple-300 flex items-center space-x-1.5">
+                        <span className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
+                        <span>Especialidad: <strong>{ticketSpecialtyLabel}</strong></span>
+                      </span>
+                      <span className="text-[10px] font-extrabold text-purple-700 dark:text-purple-300 bg-white dark:bg-slate-800 px-2 py-0.5 rounded-full border border-purple-200 dark:border-purple-700">
+                        {availableTechs.length} disponibles
+                      </span>
+                    </div>
+                  )}
+
                   <SearchableTechnicianSelect
                     technicians={availableTechs as any}
                     selectedTechId={targetTechId}
                     onSelect={(id) => setTargetTechId(id)}
-                    placeholder="Buscar nuevo especialista..."
+                    placeholder={`Buscar especialista de ${ticketSpecialtyLabel}...`}
                   />
                 </div>
 

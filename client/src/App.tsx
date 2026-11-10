@@ -31,6 +31,23 @@ const MainLayout: React.FC = () => {
   const [selectedTicketStatus, setSelectedTicketStatus] = useState<string | null>(null);
   const [isEquipmentLookupOpen, setIsEquipmentLookupOpen] = useState<boolean>(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('unalm_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleToggleSidebarCollapse = () => {
+    setIsSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('unalm_sidebar_collapsed', String(next));
+      } catch {}
+      return next;
+    });
+  };
 
   // Inicializar la pestaña y limpiar el estado de ticket al iniciar sesión o cambiar de usuario
   useEffect(() => {
@@ -109,10 +126,10 @@ const MainLayout: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-900 flex items-center justify-center text-white">
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center text-slate-800 dark:text-white transition-colors duration-150">
         <div className="flex flex-col items-center space-y-4">
-          <div className="w-10 h-10 border-4 border-unalm-500 border-t-transparent rounded-full animate-spin" />
-          <p className="text-sm font-semibold text-slate-300">Cargando Mesa de Ayuda OTIC UNALM...</p>
+          <div className="w-10 h-10 border-4 border-unalm-600 border-t-transparent rounded-full animate-spin" />
+          <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Cargando Mesa de Ayuda OTIC UNALM...</p>
         </div>
       </div>
     );
@@ -170,21 +187,21 @@ const MainLayout: React.FC = () => {
           />
 
           {/* Drawer panel */}
-          <div className="relative w-72 max-w-[85vw] bg-slate-900 h-full flex flex-col z-10 shadow-2xl animate-in slide-in-from-left duration-200">
-            <div className="p-4 border-b border-slate-800 flex items-center justify-between">
+          <div className="relative w-72 max-w-[85vw] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 h-full flex flex-col z-10 shadow-2xl animate-in slide-in-from-left duration-200">
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div className="flex items-center space-x-2.5">
                 <div className="w-8 h-8 rounded-lg bg-white escudo-white-bg p-1 flex items-center justify-center shadow-xs">
                   <img src="./escudo-color.png" alt="UNALM" className="w-full h-full object-contain" />
                 </div>
                 <div>
-                  <span className="font-extrabold text-white text-xs block leading-tight">Mesa de Ayuda UNALM</span>
-                  <span className="text-[10px] text-slate-400">Navegación de Módulos</span>
+                  <span className="font-extrabold text-slate-900 dark:text-white text-xs block leading-tight">Mesa de Ayuda UNALM</span>
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">Navegación de Módulos</span>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsMobileMenuOpen(false)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                className="p-1.5 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
                 title="Cerrar menú"
               >
                 <X className="w-5 h-5" />
@@ -208,6 +225,8 @@ const MainLayout: React.FC = () => {
           <Sidebar
             activeTab={selectedTicketId ? 'detail' : safeActiveTab}
             onTabChange={handleTabChange}
+            isCollapsed={isSidebarCollapsed}
+            onToggleCollapse={handleToggleSidebarCollapse}
           />
         </div>
 

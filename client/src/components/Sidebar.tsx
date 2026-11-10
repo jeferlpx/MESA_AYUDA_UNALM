@@ -18,6 +18,10 @@ import {
   Star,
   Laptop,
   UserPlus,
+  ChevronLeft,
+  ChevronRight,
+  PanelLeftClose,
+  PanelLeft,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -25,6 +29,8 @@ interface SidebarProps {
   onTabChange: (tab: string) => void;
   onCloseMobile?: () => void;
   isMobileDrawer?: boolean;
+  isCollapsed?: boolean;
+  onToggleCollapse?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -32,6 +38,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onTabChange,
   onCloseMobile,
   isMobileDrawer = false,
+  isCollapsed = false,
+  onToggleCollapse,
 }) => {
   const { user, hasRole } = useAuth();
   const [pendingSurveysCount, setPendingSurveysCount] = useState<number>(0);
@@ -85,277 +93,273 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isMesaAyuda = hasRole('MESA_AYUDA');
   const isMesaAyudaSG = hasRole('MESA_AYUDA_SG');
   const isSGUser = hasRole('MESA_AYUDA_SG', 'TECNICO_SG', 'SUPERVISOR_SG');
-  // Acceso exclusivo a Matriz OCI e Inventario de Materiales: Admin General y Mesa de Ayuda SG
   const canAccessSGManagement = hasRole('ADMIN', 'MESA_AYUDA_SG');
+
+  // Helper for rendering nav item with optional tooltip in collapsed mode
+  const renderNavItem = (
+    tabKey: string,
+    label: string,
+    IconComponent: React.ComponentType<{ className?: string }>,
+    iconColorClass: string,
+    gradientActive: string,
+    badgeCount?: number
+  ) => {
+    const isActive = activeTab === tabKey;
+
+    return (
+      <div key={tabKey} className="relative group">
+        <button
+          onClick={() => handleTabClick(tabKey)}
+          className={`w-full flex items-center ${
+            isCollapsed && !isMobileDrawer ? 'justify-center px-2 py-3' : 'justify-between px-3 py-2.5'
+          } rounded-2xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
+            isActive
+              ? `${gradientActive} text-white shadow-md font-bold ring-1 ring-white/20`
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+          }`}
+          title={isCollapsed && !isMobileDrawer ? label : undefined}
+        >
+          <div className="flex items-center space-x-3 min-w-0">
+            <div className="relative shrink-0 flex items-center justify-center">
+              <IconComponent
+                className={`w-5 h-5 transition-transform duration-150 group-hover:scale-110 ${
+                  isActive ? 'text-white' : iconColorClass
+                }`}
+              />
+              {isCollapsed && !isMobileDrawer && badgeCount !== undefined && badgeCount > 0 && (
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-500 rounded-full animate-ping" />
+              )}
+            </div>
+            {(!isCollapsed || isMobileDrawer) && (
+              <span className="truncate text-left leading-tight">{label}</span>
+            )}
+          </div>
+
+          {(!isCollapsed || isMobileDrawer) && badgeCount !== undefined && badgeCount > 0 && (
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950 animate-pulse shadow-xs shrink-0 ml-2">
+              {badgeCount}
+            </span>
+          )}
+        </button>
+
+        {/* Floating Tooltip in Collapsed Mode on Desktop */}
+        {isCollapsed && !isMobileDrawer && (
+          <div className="absolute left-full ml-3 top-1/2 -translate-y-1/2 hidden group-hover:flex items-center z-50 pointer-events-none animate-in fade-in zoom-in-95 duration-150">
+            <div className="bg-slate-900 dark:bg-slate-800 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-xl whitespace-nowrap border border-slate-700/80 flex items-center space-x-1.5">
+              <span>{label}</span>
+              {badgeCount !== undefined && badgeCount > 0 && (
+                <span className="bg-amber-500 text-slate-950 px-1.5 py-0.2 rounded-full text-[10px] font-black">
+                  {badgeCount}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <aside
       className={`${
-        isMobileDrawer ? 'w-full min-h-full' : 'w-64 min-h-[calc(100vh-4rem)]'
-      } bg-slate-900/95 backdrop-blur-md text-slate-300 p-4 flex flex-col justify-between border-r border-slate-800/80 shrink-0 select-none print:hidden`}
+        isMobileDrawer
+          ? 'w-full min-h-full'
+          : isCollapsed
+          ? 'w-20 min-h-[calc(100vh-4rem)]'
+          : 'w-64 min-h-[calc(100vh-4rem)]'
+      } bg-white/95 dark:bg-slate-900/95 backdrop-blur-md text-slate-700 dark:text-slate-300 p-3 sm:p-4 flex flex-col justify-between border-r border-slate-200/90 dark:border-slate-800/80 shrink-0 select-none print:hidden transition-all duration-300 ease-in-out`}
     >
-      <div className="space-y-6">
-        {/* Module title */}
-        <div className="px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between border-b border-slate-800/60 pb-2">
-          <span>Módulos del Sistema</span>
-          {isSGUser && (
-            <span className="text-[9px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-mono font-extrabold border border-amber-500/30">
-              SERV. GEN.
-            </span>
+      <div className="space-y-4">
+        {/* Module Header & Retractable Toggle */}
+        <div className="px-2 py-1.5 text-[11px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider flex items-center justify-between border-b border-slate-100 dark:border-slate-800/60 pb-2.5">
+          {(!isCollapsed || isMobileDrawer) ? (
+            <div className="flex items-center space-x-2">
+              <span>Módulos del Sistema</span>
+              {isSGUser && (
+                <span className="text-[9px] bg-amber-500/20 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-mono font-extrabold border border-amber-500/30">
+                  SERV. GEN.
+                </span>
+              )}
+            </div>
+          ) : (
+            <span className="text-[9px] font-extrabold text-center w-full">MENÚ</span>
+          )}
+
+          {/* Toggle Retractil Button on Desktop */}
+          {!isMobileDrawer && onToggleCollapse && (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              title={isCollapsed ? 'Expandir barra lateral' : 'Contraer barra lateral'}
+            >
+              {isCollapsed ? <ChevronRight className="w-4 h-4 text-unalm-600 dark:text-emerald-400" /> : <ChevronLeft className="w-4 h-4" />}
+            </button>
           )}
         </div>
 
-        <nav className="space-y-1">
+        {/* Navigation Items List */}
+        <nav className="space-y-1.5">
           {/* 1. Dashboard Directivo OTIC (Admin General / Supervisor) */}
-          {isAdmin && (
-            <button
-              onClick={() => handleTabClick('admin-dashboard')}
-              className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
-                activeTab === 'admin-dashboard'
-                  ? 'bg-gradient-to-r from-unalm-600 to-unalm-700 text-white shadow-md shadow-emerald-950/40 font-bold ring-1 ring-white/10'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white hover:translate-x-0.5'
-              }`}
-            >
-              <Activity className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>Dashboard OTIC (General)</span>
-            </button>
-          )}
+          {isAdmin &&
+            renderNavItem(
+              'admin-dashboard',
+              'Dashboard OTIC (General)',
+              Activity,
+              'text-emerald-500 dark:text-emerald-400',
+              'bg-gradient-to-r from-unalm-600 to-unalm-700 shadow-emerald-700/20 dark:shadow-emerald-950/40'
+            )}
 
-          {/* 1.1 Dashboard Especializado Servicios Generales (Mesa de Ayuda SG & Admin) */}
-          {canAccessSGManagement && (
-            <button
-              onClick={() => handleTabClick('sg-dashboard')}
-              className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
-                activeTab === 'sg-dashboard'
-                  ? 'bg-gradient-to-r from-amber-600 to-amber-700 text-white shadow-md shadow-amber-950/40 font-bold ring-1 ring-white/10'
-                  : 'text-amber-200/90 hover:bg-slate-800/80 hover:text-white hover:translate-x-0.5'
-              }`}
-            >
-              <Activity className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>Dashboard Serv. Generales</span>
-            </button>
-          )}
+          {/* 1.1 Dashboard Especializado Servicios Generales */}
+          {canAccessSGManagement &&
+            renderNavItem(
+              'sg-dashboard',
+              'Dashboard Serv. Generales',
+              Activity,
+              'text-amber-500 dark:text-amber-400',
+              'bg-gradient-to-r from-amber-600 to-amber-700 shadow-amber-700/20 dark:shadow-amber-950/40'
+            )}
 
-          {/* 2. Cola de Tickets / Triage de Mesa de Ayuda (Especialistas / Técnicos) */}
-          {isSpecialist && (
-            <button
-              onClick={() => handleTabClick('specialist')}
-              className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
-                activeTab === 'specialist'
-                  ? 'bg-gradient-to-r from-unalm-600 to-unalm-700 text-white shadow-md shadow-emerald-950/40 font-bold ring-1 ring-white/10'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white hover:translate-x-0.5'
-              }`}
-            >
-              {isMesaAyudaSG ? (
-                <>
-                  <Headphones className="w-4 h-4 text-amber-300 shrink-0" />
-                  <span>Mesa de Ayuda SG (Triage)</span>
-                </>
-              ) : isMesaAyuda ? (
-                <>
-                  <Headphones className="w-4 h-4 text-amber-300 shrink-0" />
-                  <span>Mesa de Ayuda OTIC (Triage)</span>
-                </>
-              ) : isSGUser ? (
-                <>
-                  <FolderKanban className="w-4 h-4 text-amber-300 shrink-0" />
-                  <span>Cola Serv. Generales</span>
-                </>
-              ) : (
-                <>
-                  <FolderKanban className="w-4 h-4 text-unalm-300 shrink-0" />
-                  <span>Cola de Tickets OTIC</span>
-                </>
-              )}
-            </button>
-          )}
+          {/* 2. Cola de Tickets / Triage de Mesa de Ayuda */}
+          {isSpecialist &&
+            renderNavItem(
+              'specialist',
+              isMesaAyudaSG
+                ? 'Mesa de Ayuda SG (Triage)'
+                : isMesaAyuda
+                ? 'Mesa de Ayuda OTIC (Triage)'
+                : isSGUser
+                ? 'Cola Serv. Generales'
+                : 'Cola de Tickets OTIC',
+              isMesaAyudaSG || isMesaAyuda ? Headphones : FolderKanban,
+              'text-unalm-600 dark:text-unalm-300',
+              'bg-gradient-to-r from-unalm-600 to-unalm-700 shadow-emerald-700/20 dark:shadow-emerald-950/40'
+            )}
 
-          {/* 3. Módulo para Técnicos / Especialistas: Mis Requerimientos Atendidos */}
-          {isSpecialist && (
-            <button
-              onClick={() => handleTabClick('tech-attended')}
-              className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
-                activeTab === 'tech-attended'
-                  ? 'bg-gradient-to-r from-unalm-600 to-unalm-700 text-white shadow-md shadow-emerald-950/40 font-bold ring-1 ring-white/10'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white hover:translate-x-0.5'
-              }`}
-            >
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span>Mis Atendidos (Historial)</span>
-            </button>
-          )}
+          {/* 3. Mis Atendidos (Historial) */}
+          {isSpecialist &&
+            renderNavItem(
+              'tech-attended',
+              'Mis Atendidos (Historial)',
+              CheckCircle2,
+              'text-emerald-600 dark:text-emerald-400',
+              'bg-gradient-to-r from-unalm-600 to-unalm-700 shadow-emerald-700/20 dark:shadow-emerald-950/40'
+            )}
 
           {/* 4. Catálogo de Servicios (Nuevo Requerimiento) */}
-          <button
-            onClick={() => handleTabClick('catalog')}
-            className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
-              activeTab === 'catalog'
-                ? 'bg-gradient-to-r from-unalm-600 to-unalm-700 text-white shadow-md shadow-emerald-950/40 font-bold ring-1 ring-white/10'
-                : 'text-slate-300 hover:bg-slate-800/80 hover:text-white hover:translate-x-0.5'
-            }`}
-          >
-            <PlusCircle className="w-4 h-4 text-unalm-400 shrink-0" />
-            <span>Catálogo de Servicios</span>
-          </button>
+          {renderNavItem(
+            'catalog',
+            'Catálogo de Servicios',
+            PlusCircle,
+            'text-unalm-600 dark:text-unalm-400',
+            'bg-gradient-to-r from-unalm-600 to-unalm-700 shadow-emerald-700/20 dark:shadow-emerald-950/40'
+          )}
 
-          {/* 5. Mis Requerimientos Registrados (Historial propio de tickets solicitados) */}
-          <button
-            onClick={() => handleTabClick('my-tickets')}
-            className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
-              activeTab === 'my-tickets'
-                ? 'bg-gradient-to-r from-unalm-600 to-unalm-700 text-white shadow-md shadow-emerald-950/40 font-bold ring-1 ring-white/10'
-                : 'text-slate-300 hover:bg-slate-800/80 hover:text-white hover:translate-x-0.5'
-            }`}
-          >
-            <FileText className="w-4 h-4 text-amber-400 shrink-0" />
-            <span>Mis Solicitudes Registradas</span>
-          </button>
+          {/* 5. Mis Requerimientos Registrados */}
+          {renderNavItem(
+            'my-tickets',
+            'Mis Solicitudes Registradas',
+            FileText,
+            'text-amber-500 dark:text-amber-400',
+            'bg-gradient-to-r from-unalm-600 to-unalm-700 shadow-emerald-700/20 dark:shadow-emerald-950/40'
+          )}
 
-          {/* 5.1 Calificaciones Pendientes (con animación parpadeante / pulse si hay encuestas pendientes) */}
-          <button
-            onClick={() => handleTabClick('pending-surveys')}
-            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
-              activeTab === 'pending-surveys'
-                ? 'bg-gradient-to-r from-amber-600 to-amber-700 text-white shadow-md shadow-amber-950/40 font-bold ring-1 ring-white/10'
-                : pendingSurveysCount > 0
-                ? 'bg-amber-950/50 text-amber-300 border border-amber-500/50 hover:bg-amber-900/60 shadow-xs'
-                : 'text-slate-300 hover:bg-slate-800/80 hover:text-white hover:translate-x-0.5'
-            }`}
-          >
-            <div className="flex items-center space-x-3">
-              <Star
-                className={`w-4 h-4 shrink-0 ${
-                  pendingSurveysCount > 0
-                    ? 'fill-amber-400 text-amber-400 animate-pulse'
-                    : 'text-amber-400'
-                }`}
-              />
-              <span className={pendingSurveysCount > 0 ? 'font-bold text-amber-200' : ''}>
-                Calificaciones Pendientes
-              </span>
-            </div>
-            {pendingSurveysCount > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-slate-950 animate-pulse shadow-xs">
-                {pendingSurveysCount}
-              </span>
+          {/* 5.1 Calificaciones Pendientes */}
+          {renderNavItem(
+            'pending-surveys',
+            'Calificaciones Pendientes',
+            Star,
+            'text-amber-500 dark:text-amber-400',
+            'bg-gradient-to-r from-amber-600 to-amber-700 shadow-amber-700/20 dark:shadow-amber-950/40',
+            pendingSurveysCount
+          )}
+
+          {/* 6. Matriz de Control OCI (SG) */}
+          {canAccessSGManagement &&
+            renderNavItem(
+              'sg-work-orders',
+              'Matriz y Control OCI (SG)',
+              ClipboardCheck,
+              'text-amber-600 dark:text-amber-400',
+              'bg-gradient-to-r from-amber-600 to-amber-700 shadow-amber-700/20 dark:shadow-amber-950/40'
             )}
-          </button>
 
-          {/* 6. Matriz de Control y Seguimiento de Órdenes de Trabajo (Historial OCI SG - Exclusivo ADMIN y MESA_AYUDA_SG) */}
-          {canAccessSGManagement && (
-            <button
-              onClick={() => handleTabClick('sg-work-orders')}
-              className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
-                activeTab === 'sg-work-orders'
-                  ? 'bg-gradient-to-r from-amber-600 to-amber-700 text-white shadow-md shadow-amber-950/40 font-bold ring-1 ring-white/10'
-                  : 'text-amber-200/90 hover:bg-slate-800/80 hover:text-white hover:translate-x-0.5'
-              }`}
-            >
-              <ClipboardCheck className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>Matriz y Control OCI (SG)</span>
-            </button>
-          )}
+          {/* 7. Inventario de Materiales (SG) */}
+          {canAccessSGManagement &&
+            renderNavItem(
+              'sg-inventory',
+              'Inventario de Materiales (SG)',
+              Package,
+              'text-amber-600 dark:text-amber-400',
+              'bg-gradient-to-r from-amber-600 to-amber-700 shadow-amber-700/20 dark:shadow-amber-950/40'
+            )}
 
-          {/* 7. Módulo de Inventario de Materiales e Insumos de Talleres SG (Exclusivo ADMIN y MESA_AYUDA_SG) */}
-          {canAccessSGManagement && (
-            <button
-              onClick={() => handleTabClick('sg-inventory')}
-              className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
-                activeTab === 'sg-inventory'
-                  ? 'bg-gradient-to-r from-amber-600 to-amber-700 text-white shadow-md shadow-amber-950/40 font-bold ring-1 ring-white/10'
-                  : 'text-amber-200/90 hover:bg-slate-800/80 hover:text-white hover:translate-x-0.5'
-              }`}
-            >
-              <Package className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>Inventario de Materiales (SG)</span>
-            </button>
-          )}
-
-          {/* 8. Módulo de Inspecciones Preventivas SIGI (Servicios Generales & Directivos) */}
-          {(isSGUser || isAdmin) && (
-            <button
-              onClick={() => handleTabClick('infrastructure-inspections')}
-              className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
-                activeTab === 'infrastructure-inspections'
-                  ? 'bg-gradient-to-r from-amber-600 to-amber-700 text-white shadow-md shadow-amber-950/40 font-bold ring-1 ring-white/10'
-                  : 'text-amber-300/90 hover:bg-slate-800/80 hover:text-white hover:translate-x-0.5'
-              }`}
-            >
-              <ClipboardList className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>Inspecciones SIGI</span>
-            </button>
-          )}
+          {/* 8. Inspecciones SIGI */}
+          {(isSGUser || isAdmin) &&
+            renderNavItem(
+              'infrastructure-inspections',
+              'Inspecciones SIGI',
+              ClipboardList,
+              'text-amber-500 dark:text-amber-400',
+              'bg-gradient-to-r from-amber-600 to-amber-700 shadow-amber-700/20 dark:shadow-amber-950/40'
+            )}
 
           {/* 9. Gestión de Usuarios (CRUD - Admin) */}
-          {isAdmin && (
-            <button
-              onClick={() => handleTabClick('admin-users')}
-              className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
-                activeTab === 'admin-users'
-                  ? 'bg-gradient-to-r from-purple-600 to-purple-700 text-white shadow-md shadow-purple-950/40 font-bold ring-1 ring-white/10'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white hover:translate-x-0.5'
-              }`}
-            >
-              <Users className="w-4 h-4 text-purple-400 shrink-0" />
-              <span>Usuarios y Especialistas</span>
-            </button>
-          )}
+          {isAdmin &&
+            renderNavItem(
+              'admin-users',
+              'Usuarios y Especialistas',
+              Users,
+              'text-purple-600 dark:text-purple-400',
+              'bg-gradient-to-r from-purple-600 to-purple-700 shadow-purple-700/20 dark:shadow-purple-950/40'
+            )}
 
-          {/* 10. Catálogo & Matriz SLA (Admin) */}
-          {isAdmin && (
-            <button
-              onClick={() => handleTabClick('admin-catalog')}
-              className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
-                activeTab === 'admin-catalog'
-                  ? 'bg-gradient-to-r from-indigo-600 to-indigo-700 text-white shadow-md shadow-indigo-950/40 font-bold ring-1 ring-white/10'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white hover:translate-x-0.5'
-              }`}
-            >
-              <Layers className="w-4 h-4 text-indigo-400 shrink-0" />
-              <span>Catálogo de Servicios</span>
-            </button>
-          )}
+          {/* 10. Catálogo ITIL (Admin) */}
+          {isAdmin &&
+            renderNavItem(
+              'admin-catalog',
+              'Catálogo ITIL & SLAs',
+              Layers,
+              'text-indigo-600 dark:text-indigo-400',
+              'bg-gradient-to-r from-indigo-600 to-indigo-700 shadow-indigo-700/20 dark:shadow-indigo-950/40'
+            )}
 
-          {/* 11. Módulo de Bienes y Equipos Institucionales (Admin & Supervisores) */}
-          {isAdmin && (
-            <button
-              onClick={() => handleTabClick('admin-equipment')}
-              className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
-                activeTab === 'admin-equipment'
-                  ? 'bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-md shadow-blue-950/40 font-bold ring-1 ring-white/10'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white hover:translate-x-0.5'
-              }`}
-            >
-              <Laptop className="w-4 h-4 text-blue-400 shrink-0" />
-              <span>Bienes Institucionales</span>
-            </button>
-          )}
+          {/* 11. Bienes Patrimoniales (Admin & Supervisores) */}
+          {isAdmin &&
+            renderNavItem(
+              'admin-equipment',
+              'Bienes Institucionales',
+              Laptop,
+              'text-blue-600 dark:text-blue-400',
+              'bg-gradient-to-r from-blue-600 to-blue-700 shadow-blue-700/20 dark:shadow-blue-950/40'
+            )}
 
-          {/* 12. Solicitudes de Cuenta en Directorio Activo (Admin & Supervisores) */}
-          {isAdmin && (
-            <button
-              onClick={() => handleTabClick('admin-ad-requests')}
-              className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
-                activeTab === 'admin-ad-requests'
-                  ? 'bg-gradient-to-r from-teal-600 to-teal-700 text-white shadow-md shadow-teal-950/40 font-bold ring-1 ring-white/10'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white hover:translate-x-0.5'
-              }`}
-            >
-              <UserPlus className="w-4 h-4 text-teal-400 shrink-0" />
-              <span>Solicitudes Directorio Activo</span>
-            </button>
-          )}
+          {/* 12. Solicitudes de Cuenta en Directorio Activo */}
+          {isAdmin &&
+            renderNavItem(
+              'admin-ad-requests',
+              'Solicitudes Directorio Activo',
+              UserPlus,
+              'text-teal-600 dark:text-teal-400',
+              'bg-gradient-to-r from-teal-600 to-teal-700 shadow-teal-700/20 dark:shadow-teal-950/40'
+            )}
         </nav>
       </div>
 
       {/* Footer info in sidebar */}
-      <div className="p-3 bg-slate-950/70 rounded-2xl border border-slate-800/90 text-xs text-slate-400 space-y-1 shadow-inner">
-        <div className="flex items-center space-x-2 text-unalm-400 font-bold text-[11px]">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-xs shadow-emerald-400/50" />
-          <span>{isSGUser ? 'Servicios Generales UNALM' : 'Mesa de Ayuda UNALM'}</span>
+      {(!isCollapsed || isMobileDrawer) ? (
+        <div className="p-3 bg-slate-50 dark:bg-slate-950/70 rounded-2xl border border-slate-200 dark:border-slate-800/90 text-xs text-slate-500 dark:text-slate-400 space-y-1 shadow-2xs">
+          <div className="flex items-center space-x-2 text-unalm-700 dark:text-unalm-400 font-bold text-[11px]">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-xs shadow-emerald-500/50" />
+            <span>{isSGUser ? 'Servicios Generales UNALM' : 'Mesa de Ayuda UNALM'}</span>
+          </div>
+          <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium tracking-wide">ROF UNALM • ITIL v4</p>
         </div>
-        <p className="text-[10px] text-slate-500 font-medium tracking-wide">ROF UNALM • ITIL v4</p>
-      </div>
+      ) : (
+        <div className="flex justify-center py-2" title="Mesa de Ayuda UNALM">
+          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shadow-xs shadow-emerald-500/50" />
+        </div>
+      )}
     </aside>
   );
 };

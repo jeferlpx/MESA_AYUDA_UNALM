@@ -81,6 +81,7 @@ export interface ServiceCategory {
   icono: string;
   orden?: number;
   modulo: ModuleArea;
+  rol_especialidad?: string | null;
   sla_horas_respuesta: number;
   sla_horas_resolucion: number;
   tecnico_defecto_id?: number;

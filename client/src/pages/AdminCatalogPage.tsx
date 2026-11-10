@@ -41,6 +41,7 @@ export const AdminCatalogPage: React.FC = () => {
   const [icono, setIcono] = useState('HelpCircle');
   const [orden, setOrden] = useState('0');
   const [modulo, setModulo] = useState<'OTIC' | 'SERVICIOS_GENERALES'>('OTIC');
+  const [rolEspecialidad, setRolEspecialidad] = useState<string>('');
   const [slaHorasRespuesta, setSlaHorasRespuesta] = useState('4');
   const [slaHorasResolucion, setSlaHorasResolucion] = useState('24');
   const [tecnicoDefectoId, setTecnicoDefectoId] = useState('');
@@ -106,7 +107,9 @@ export const AdminCatalogPage: React.FC = () => {
     setDescripcion('');
     setIcono('HelpCircle');
     setOrden((categories.length + 1).toString());
-    setModulo(activeModuleFilter === 'SERVICIOS_GENERALES' ? 'SERVICIOS_GENERALES' : 'OTIC');
+    const initialMod = activeModuleFilter === 'SERVICIOS_GENERALES' ? 'SERVICIOS_GENERALES' : 'OTIC';
+    setModulo(initialMod);
+    setRolEspecialidad(initialMod === 'SERVICIOS_GENERALES' ? 'TECNICO_SG' : 'TECNICO');
     setSlaHorasRespuesta('4');
     setSlaHorasResolucion('24');
     setTecnicoDefectoId('');
@@ -123,6 +126,7 @@ export const AdminCatalogPage: React.FC = () => {
     setIcono(cat.icono || 'HelpCircle');
     setOrden(cat.orden !== undefined ? cat.orden.toString() : '0');
     setModulo(cat.modulo || 'OTIC');
+    setRolEspecialidad(cat.rol_especialidad || (cat.modulo === 'SERVICIOS_GENERALES' ? 'TECNICO_SG' : ''));
     setSlaHorasRespuesta(cat.sla_horas_respuesta?.toString() || '4');
     setSlaHorasResolucion(cat.sla_horas_resolucion?.toString() || '24');
     setTecnicoDefectoId(cat.tecnico_defecto_id?.toString() || '');
@@ -181,6 +185,7 @@ export const AdminCatalogPage: React.FC = () => {
           icono,
           orden: parseInt(orden, 10) || 0,
           modulo,
+          rol_especialidad: rolEspecialidad || null,
           sla_horas_respuesta: parseInt(slaHorasRespuesta, 10),
           sla_horas_resolucion: parseInt(slaHorasResolucion, 10),
           tecnico_defecto_id: tecnicoDefectoId ? parseInt(tecnicoDefectoId, 10) : null,
@@ -200,6 +205,7 @@ export const AdminCatalogPage: React.FC = () => {
           icono,
           orden: parseInt(orden, 10) || 0,
           modulo,
+          rol_especialidad: rolEspecialidad || null,
           sla_horas_respuesta: parseInt(slaHorasRespuesta, 10),
           sla_horas_resolucion: parseInt(slaHorasResolucion, 10),
           tecnico_defecto_id: tecnicoDefectoId ? parseInt(tecnicoDefectoId, 10) : null,
@@ -231,20 +237,56 @@ export const AdminCatalogPage: React.FC = () => {
     }
   };
 
+  const getEspecialidadBadge = (esp?: string | null, mod?: string) => {
+    if (esp === 'ESPECIALISTA_REDES') {
+      return (
+        <span className="px-2 py-0.5 text-[10px] font-extrabold rounded-md bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 whitespace-nowrap">
+          🌐 Redes y Conectividad
+        </span>
+      );
+    }
+    if (esp === 'ESPECIALISTA_DESARROLLO') {
+      return (
+        <span className="px-2 py-0.5 text-[10px] font-extrabold rounded-md bg-indigo-50 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-800 whitespace-nowrap">
+          💻 Desarrollo y Web
+        </span>
+      );
+    }
+    if (esp === 'TECNICO') {
+      return (
+        <span className="px-2 py-0.5 text-[10px] font-extrabold rounded-md bg-sky-50 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 border border-sky-300 dark:border-sky-800 whitespace-nowrap">
+          🛠️ Soporte Técnico
+        </span>
+      );
+    }
+    if (esp === 'TECNICO_SG' || mod === 'SERVICIOS_GENERALES') {
+      return (
+        <span className="px-2 py-0.5 text-[10px] font-extrabold rounded-md bg-amber-50 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800 whitespace-nowrap">
+          🏗️ Servicios Generales
+        </span>
+      );
+    }
+    return (
+      <span className="px-2 py-0.5 text-[10px] font-extrabold rounded-md bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700 whitespace-nowrap">
+        👥 Cualquier Especialista
+      </span>
+    );
+  };
+
   return (
-    <div className="space-y-6 w-full max-w-7xl min-w-0 overflow-hidden mx-auto px-3 sm:px-6 py-4 sm:py-6">
+    <div className="space-y-6 w-full max-w-[1750px] min-w-0 mx-auto px-3 sm:px-6 py-4 sm:py-6 animate-in fade-in duration-300">
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 sm:p-7 rounded-3xl border border-slate-200 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-6 sm:p-7 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs">
         <div>
-          <div className="flex items-center space-x-2 text-unalm-600 font-bold text-xs uppercase tracking-wider mb-1">
+          <div className="flex items-center space-x-2 text-unalm-600 dark:text-emerald-400 font-bold text-xs uppercase tracking-wider mb-1">
             <Shield className="w-4 h-4" />
             <span>Administración de Catálogo ITIL</span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight flex items-center space-x-2">
-            <Layers className="w-6 h-6 text-unalm-600 shrink-0" />
+          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center space-x-2">
+            <Layers className="w-6 h-6 text-unalm-600 dark:text-emerald-400 shrink-0" />
             <span>Catálogo de Servicios</span>
           </h1>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             Control de posiciones/orden de visualización, asignación de logos SVG y configuración operativa.
           </p>
         </div>
@@ -355,30 +397,31 @@ export const AdminCatalogPage: React.FC = () => {
         <div className="hidden lg:block overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-100/80 text-slate-700 font-bold border-b border-slate-200">
-                <th className="py-3.5 px-3 text-center w-24">POSICIÓN / ORDEN</th>
-                <th className="py-3.5 px-4">LOGO</th>
-                <th className="py-3.5 px-4">MÓDULO</th>
-                <th className="py-3.5 px-4">CÓDIGO</th>
-                <th className="py-3.5 px-4">NOMBRE DE SERVICIO</th>
-                <th className="py-3.5 px-4">DESCRIPCIÓN</th>
-                <th className="py-3.5 px-4">RESPUESTA REF.</th>
-                <th className="py-3.5 px-4">RESOLUCIÓN REF.</th>
-                <th className="py-3.5 px-4">TÉCNICO DEFECTO</th>
-                <th className="py-3.5 px-4">ESTADO</th>
-                <th className="py-3.5 px-4 text-right">ACCIONES</th>
+              <tr className="bg-slate-100/90 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold border-b border-slate-200 dark:border-slate-700">
+                <th className="py-3.5 px-3 text-center w-20">ORDEN</th>
+                <th className="py-3.5 px-3">LOGO</th>
+                <th className="py-3.5 px-3">MÓDULO</th>
+                <th className="py-3.5 px-3">CÓDIGO</th>
+                <th className="py-3.5 px-3">NOMBRE DE SERVICIO</th>
+                <th className="py-3.5 px-3">ESPECIALIDAD DESTINO</th>
+                <th className="py-3.5 px-3">DESCRIPCIÓN</th>
+                <th className="py-3.5 px-3">RESPUESTA</th>
+                <th className="py-3.5 px-3">RESOLUCIÓN</th>
+                <th className="py-3.5 px-3">TÉCNICO DEFECTO</th>
+                <th className="py-3.5 px-3">ESTADO</th>
+                <th className="py-3.5 px-3 text-right">ACCIONES</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {loading ? (
                 <tr>
-                  <td colSpan={11} className="py-8 text-center text-slate-400">
+                  <td colSpan={12} className="py-8 text-center text-slate-400">
                     Cargando catálogo de servicios...
                   </td>
                 </tr>
               ) : categories.filter((c) => activeModuleFilter === 'ALL' || c.modulo === activeModuleFilter).length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-8 text-center text-slate-400">
+                  <td colSpan={12} className="py-8 text-center text-slate-400">
                     No hay servicios configurados para el filtro seleccionado.
                   </td>
                 </tr>
@@ -389,27 +432,27 @@ export const AdminCatalogPage: React.FC = () => {
                     const IconComp = getServiceIconComponent(c.icono);
                     const isSG = c.modulo === 'SERVICIOS_GENERALES';
                     return (
-                      <tr key={c.id} className="hover:bg-slate-50 transition-colors">
+                      <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
                         {/* Order buttons */}
                         <td className="py-3 px-3 text-center whitespace-nowrap">
-                          <div className="inline-flex items-center space-x-1 bg-slate-100 border border-slate-200 rounded-xl p-1">
+                          <div className="inline-flex items-center space-x-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-1">
                             <button
                               type="button"
                               disabled={index === 0 || reordering}
                               onClick={() => handleMoveOrder(index, 'up')}
-                              className="p-1 text-slate-600 hover:text-unalm-700 hover:bg-white rounded-lg disabled:opacity-30 transition-colors"
+                              className="p-1 text-slate-600 dark:text-slate-300 hover:text-unalm-700 dark:hover:text-emerald-400 hover:bg-white dark:hover:bg-slate-700 rounded-lg disabled:opacity-30 transition-colors cursor-pointer"
                               title="Mover arriba en el catálogo"
                             >
                               <ArrowUp className="w-3.5 h-3.5" />
                             </button>
-                            <span className="font-extrabold text-xs text-slate-900 px-1.5 min-w-[20px] text-center font-mono">
+                            <span className="font-extrabold text-xs text-slate-900 dark:text-white px-1.5 min-w-[20px] text-center font-mono">
                               {c.orden ?? index + 1}
                             </span>
                             <button
                               type="button"
                               disabled={index === categories.length - 1 || reordering}
                               onClick={() => handleMoveOrder(index, 'down')}
-                              className="p-1 text-slate-600 hover:text-unalm-700 hover:bg-white rounded-lg disabled:opacity-30 transition-colors"
+                              className="p-1 text-slate-600 dark:text-slate-300 hover:text-unalm-700 dark:hover:text-emerald-400 hover:bg-white dark:hover:bg-slate-700 rounded-lg disabled:opacity-30 transition-colors cursor-pointer"
                               title="Mover abajo en el catálogo"
                             >
                               <ArrowDown className="w-3.5 h-3.5" />
@@ -417,36 +460,39 @@ export const AdminCatalogPage: React.FC = () => {
                           </div>
                         </td>
 
-                        <td className="py-3 px-4">
+                        <td className="py-3 px-3">
                           <div className={`w-9 h-9 rounded-xl flex items-center justify-center border shadow-2xs ${
                             isSG
-                              ? 'bg-amber-50 text-amber-600 border-amber-200'
-                              : 'bg-unalm-50 text-unalm-600 border-unalm-200'
+                              ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800'
+                              : 'bg-unalm-50 dark:bg-emerald-950/50 text-unalm-600 dark:text-emerald-400 border-unalm-200 dark:border-emerald-800'
                           }`}>
                             <IconComp className="w-5 h-5" />
                           </div>
                         </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
+                        <td className="py-3 px-3 whitespace-nowrap">
                           <span className={`px-2 py-0.5 text-[10px] font-extrabold rounded-md border ${
                             isSG
-                              ? 'bg-amber-100 text-amber-800 border-amber-300'
-                              : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                              ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800'
+                              : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
                           }`}>
                             {isSG ? 'Serv. Generales' : 'OTIC'}
                           </span>
                         </td>
-                        <td className="py-3 px-4 font-mono font-bold text-slate-700 whitespace-nowrap">
+                        <td className="py-3 px-3 font-mono font-bold text-slate-700 dark:text-slate-300 whitespace-nowrap">
                           {c.codigo}
                         </td>
-                        <td className="py-3 px-4 font-bold text-slate-900 max-w-[200px]">
+                        <td className="py-3 px-3 font-bold text-slate-900 dark:text-white min-w-[150px]">
                           {c.nombre}
                         </td>
-                        <td className="py-3 px-4 text-slate-500 max-w-xs truncate">
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          {getEspecialidadBadge(c.rol_especialidad, c.modulo)}
+                        </td>
+                        <td className="py-3 px-3 text-slate-500 dark:text-slate-400 max-w-xs truncate" title={c.descripcion}>
                           {c.descripcion}
                         </td>
-                        <td className="py-3 px-4 whitespace-nowrap font-semibold text-slate-700">
+                        <td className="py-3 px-3 whitespace-nowrap font-semibold text-slate-700 dark:text-slate-300">
                           {isSG ? (
-                            <span className="text-slate-400 italic text-[11px] bg-slate-50 px-2 py-0.5 rounded border border-slate-200">Sin límite</span>
+                            <span className="text-slate-400 italic text-[11px] bg-slate-50 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">Sin límite</span>
                           ) : (
                             <span className="inline-flex items-center space-x-1">
                               <Clock className="w-3.5 h-3.5 text-amber-600" />
@@ -454,9 +500,9 @@ export const AdminCatalogPage: React.FC = () => {
                             </span>
                           )}
                         </td>
-                        <td className="py-3 px-4 whitespace-nowrap font-semibold text-slate-700">
+                        <td className="py-3 px-3 whitespace-nowrap font-semibold text-slate-700 dark:text-slate-300">
                           {isSG ? (
-                            <span className="text-slate-400 italic text-[11px] bg-slate-50 px-2 py-0.5 rounded border border-slate-200">Sin límite</span>
+                            <span className="text-slate-400 italic text-[11px] bg-slate-50 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">Sin límite</span>
                           ) : (
                             <span className="inline-flex items-center space-x-1">
                               <Clock className="w-3.5 h-3.5 text-emerald-600" />
@@ -464,28 +510,28 @@ export const AdminCatalogPage: React.FC = () => {
                             </span>
                           )}
                         </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
+                        <td className="py-3 px-3 whitespace-nowrap">
                           {c.tecnico_defecto_nombre ? (
-                            <span className="font-semibold text-slate-800">{c.tecnico_defecto_nombre}</span>
+                            <span className="font-semibold text-slate-800 dark:text-slate-200">{c.tecnico_defecto_nombre}</span>
                           ) : (
                             <span className="text-slate-400 italic">Mesa de Ayuda (Manual)</span>
                           )}
                         </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
+                        <td className="py-3 px-3 whitespace-nowrap">
                           {c.activo ? (
-                            <span className="px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-800 bg-emerald-100 rounded-full border border-emerald-300">
+                            <span className="px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-800 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 rounded-full border border-emerald-300 dark:border-emerald-800">
                               ACTIVO
                             </span>
                           ) : (
-                            <span className="px-2.5 py-0.5 text-[10px] font-extrabold text-slate-600 bg-slate-100 rounded-full border border-slate-300">
+                            <span className="px-2.5 py-0.5 text-[10px] font-extrabold text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 rounded-full border border-slate-300 dark:border-slate-700">
                               INACTIVO
                             </span>
                           )}
                         </td>
-                        <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                        <td className="py-3 px-3 text-right space-x-1.5 whitespace-nowrap">
                           <button
                             onClick={() => handleOpenEditModal(c)}
-                            className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl border border-slate-300 transition-colors"
+                            className="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl border border-slate-300 dark:border-slate-700 transition-colors cursor-pointer"
                             title="Editar Servicio"
                           >
                             <Edit2 className="w-4 h-4" />
@@ -493,7 +539,7 @@ export const AdminCatalogPage: React.FC = () => {
                           {c.activo && (
                             <button
                               onClick={() => handleDeleteCategory(c)}
-                              className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl border border-rose-200 transition-colors"
+                              className="p-1.5 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 rounded-xl border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer"
                               title="Desactivar Servicio"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -722,30 +768,67 @@ export const AdminCatalogPage: React.FC = () => {
             <SvgIconPicker selectedIcon={icono} onSelectIcon={setIcono} />
           </div>
 
-          <div>
-            <label className="block text-xs font-extrabold text-slate-700 mb-1">
-              Técnico Especialista por Defecto ({modulo === 'SERVICIOS_GENERALES' ? 'Serv. Generales' : 'OTIC'})
-            </label>
+          {/* Especialidad Técnica Destino & Técnico por Defecto */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-slate-700">
+            <div>
+              <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1">
+                Especialidad Técnica Requerida (Rol de Destino) (*)
+              </label>
+              <select
+                value={rolEspecialidad}
+                onChange={(e) => {
+                  setRolEspecialidad(e.target.value);
+                  setTecnicoDefectoId('');
+                }}
+                className="w-full p-3 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-unalm-500 focus:outline-none"
+              >
+                {modulo === 'OTIC' ? (
+                  <>
+                    <option value="TECNICO">🛠️ Soporte Técnico a Usuarios (TECNICO)</option>
+                    <option value="ESPECIALISTA_REDES">🌐 Redes y Conectividad (ESPECIALISTA_REDES)</option>
+                    <option value="ESPECIALISTA_DESARROLLO">💻 Desarrollo Web y Sistemas (ESPECIALISTA_DESARROLLO)</option>
+                    <option value="">👥 Cualquier Especialista OTIC (Sin Restricción)</option>
+                  </>
+                ) : (
+                  <option value="TECNICO_SG">🏗️ Servicios Generales e Infraestructura (TECNICO_SG)</option>
+                )}
+              </select>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                Al realizar el triage, Mesa de Ayuda solo podrá derivar a los técnicos de esta especialidad.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-300 mb-1">
+                Técnico Especialista por Defecto ({modulo === 'SERVICIOS_GENERALES' ? 'Serv. Generales' : 'OTIC'})
+              </label>
               <select
                 value={tecnicoDefectoId}
                 onChange={(e) => setTecnicoDefectoId(e.target.value)}
-                className="w-full p-3 border border-slate-300 rounded-2xl text-xs bg-white font-medium focus:ring-2 focus:ring-unalm-500"
+                className="w-full p-3 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-medium focus:ring-2 focus:ring-unalm-500"
               >
-                <option value="">Mesa de Ayuda (Manual)</option>
+                <option value="">Mesa de Ayuda (Derivación Manual)</option>
                 {technicians
                   .filter((t) => {
                     if (modulo === 'SERVICIOS_GENERALES') {
                       return t.rol === 'TECNICO_SG' || t.rol === 'SUPERVISOR_SG';
                     }
+                    if (rolEspecialidad) {
+                      return t.rol === rolEspecialidad;
+                    }
                     return ['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'SUPERVISOR'].includes(t.rol);
                   })
                   .map((t) => (
                     <option key={t.id} value={t.id.toString()}>
-                      {t.nombres} {t.apellidos} ({t.facultadDependencia})
+                      {t.nombres} {t.apellidos} ({t.facultadDependencia || t.rol})
                     </option>
                   ))}
               </select>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                Técnico que recibirá el requerimiento si se activa la Auto-Asignación Inmediata.
+              </p>
             </div>
+          </div>
 
           {editingCategory && (
             <div className="flex items-center space-x-2 pt-1">

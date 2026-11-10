@@ -31,7 +31,7 @@ export class CatalogController {
 
   static async createCategory(req: AuthenticatedRequest, res: Response) {
     try {
-      const { nombre, codigo, descripcion, icono, orden, modulo, sla_horas_respuesta, sla_horas_resolucion, tecnico_defecto_id } = req.body;
+      const { nombre, codigo, descripcion, icono, orden, modulo, rol_especialidad, sla_horas_respuesta, sla_horas_resolucion, tecnico_defecto_id } = req.body;
 
       if (!nombre || !codigo || !sla_horas_respuesta || !sla_horas_resolucion) {
         return res.status(400).json({ success: false, message: 'Nombre, código y tiempos de SLA son obligatorios' });
@@ -44,6 +44,7 @@ export class CatalogController {
         icono: icono || 'HelpCircle',
         orden: orden !== undefined ? parseInt(orden, 10) : 0,
         modulo: modulo || 'OTIC',
+        rol_especialidad: rol_especialidad || null,
         sla_horas_respuesta: parseInt(sla_horas_respuesta, 10),
         sla_horas_resolucion: parseInt(sla_horas_resolucion, 10),
         tecnico_defecto_id: tecnico_defecto_id ? parseInt(tecnico_defecto_id, 10) : undefined,
@@ -63,7 +64,7 @@ export class CatalogController {
   static async updateCategory(req: AuthenticatedRequest, res: Response) {
     try {
       const id = parseInt(req.params.id, 10);
-      const { nombre, codigo, descripcion, icono, orden, modulo, sla_horas_respuesta, sla_horas_resolucion, tecnico_defecto_id, activo } = req.body;
+      const { nombre, codigo, descripcion, icono, orden, modulo, rol_especialidad, sla_horas_respuesta, sla_horas_resolucion, tecnico_defecto_id, activo } = req.body;
 
       const existing = await CategoryModel.findById(id);
       if (!existing) {
@@ -77,6 +78,7 @@ export class CatalogController {
         icono,
         orden: orden !== undefined ? parseInt(orden, 10) : undefined,
         modulo: modulo !== undefined ? modulo : undefined,
+        rol_especialidad: rol_especialidad !== undefined ? (rol_especialidad || null) : undefined,
         sla_horas_respuesta: sla_horas_respuesta !== undefined ? parseInt(sla_horas_respuesta, 10) : undefined,
         sla_horas_resolucion: sla_horas_resolucion !== undefined ? parseInt(sla_horas_resolucion, 10) : undefined,
         tecnico_defecto_id: tecnico_defecto_id !== undefined ? (tecnico_defecto_id ? parseInt(tecnico_defecto_id, 10) : null as any) : undefined,

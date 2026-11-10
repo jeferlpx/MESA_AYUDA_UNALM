@@ -53,8 +53,8 @@ export class CategoryModel {
 
   static async createCategory(data: Omit<ServiceCategory, 'id' | 'tecnico_defecto_nombre'>): Promise<number> {
     const [result] = await dbPool.query<ResultSetHeader>(
-      `INSERT INTO categorias_servicio (nombre, codigo, descripcion, icono, orden, modulo, sla_horas_respuesta, sla_horas_resolucion, tecnico_defecto_id, activo)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO categorias_servicio (nombre, codigo, descripcion, icono, orden, modulo, rol_especialidad, sla_horas_respuesta, sla_horas_resolucion, tecnico_defecto_id, activo)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         data.nombre,
         data.codigo.toUpperCase().trim(),
@@ -62,6 +62,7 @@ export class CategoryModel {
         data.icono || 'HelpCircle',
         data.orden ?? 0,
         data.modulo || 'OTIC',
+        data.rol_especialidad || null,
         data.sla_horas_respuesta,
         data.sla_horas_resolucion,
         data.tecnico_defecto_id || null,
@@ -98,6 +99,10 @@ export class CategoryModel {
     if (data.modulo !== undefined) {
       updates.push('modulo = ?');
       params.push(data.modulo);
+    }
+    if (data.rol_especialidad !== undefined) {
+      updates.push('rol_especialidad = ?');
+      params.push(data.rol_especialidad || null);
     }
     if (data.sla_horas_respuesta !== undefined) {
       updates.push('sla_horas_respuesta = ?');

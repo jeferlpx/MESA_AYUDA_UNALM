@@ -74,23 +74,23 @@ export const SearchableTechnicianSelect: React.FC<SearchableTechnicianSelectProp
             setTimeout(() => inputRef.current?.focus(), 50);
           }
         }}
-        className={`w-full p-2.5 bg-white border rounded-xl flex items-center justify-between cursor-pointer transition-all shadow-2xs ${
+        className={`w-full p-2.5 bg-white dark:bg-slate-800 border rounded-xl flex items-center justify-between cursor-pointer transition-all shadow-2xs ${
           disabled
-            ? 'opacity-60 bg-slate-100 cursor-not-allowed border-slate-200'
+            ? 'opacity-60 bg-slate-100 dark:bg-slate-800/60 cursor-not-allowed border-slate-200 dark:border-slate-700'
             : isOpen
-            ? 'border-unalm-500 ring-2 ring-unalm-500/20'
-            : 'border-slate-300 hover:border-slate-400'
+            ? 'border-unalm-500 ring-2 ring-unalm-500/20 dark:border-emerald-500'
+            : 'border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
         }`}
       >
         <div className="flex items-center space-x-2.5 truncate pr-2">
           {selectedTech ? (
             <>
-              <div className="w-7 h-7 rounded-full bg-unalm-100 text-unalm-700 font-bold flex items-center justify-center text-xs shrink-0 border border-unalm-200">
+              <div className="w-7 h-7 rounded-full bg-unalm-100 dark:bg-emerald-950/80 text-unalm-700 dark:text-emerald-300 font-bold flex items-center justify-center text-xs shrink-0 border border-unalm-200 dark:border-emerald-800">
                 {selectedTech.nombres.charAt(0)}
                 {selectedTech.apellidos.charAt(0)}
               </div>
               <div className="truncate text-left">
-                <div className="text-xs font-bold text-slate-900 truncate flex items-center space-x-1.5">
+                <div className="text-xs font-bold text-slate-900 dark:text-white truncate flex items-center space-x-1.5">
                   <span>
                     {selectedTech.nombres} {selectedTech.apellidos}
                   </span>
@@ -103,13 +103,13 @@ export const SearchableTechnicianSelect: React.FC<SearchableTechnicianSelectProp
                     );
                   })()}
                 </div>
-                <div className="text-[10px] text-slate-500 truncate">
+                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                   {selectedTech.facultadDependencia || selectedTech.email}
                 </div>
               </div>
             </>
           ) : (
-            <div className="flex items-center space-x-2 text-slate-400 text-xs font-medium">
+            <div className="flex items-center space-x-2 text-slate-400 dark:text-slate-500 text-xs font-medium">
               <Search className="w-4 h-4 text-slate-400 shrink-0" />
               <span>{placeholder}</span>
             </div>
@@ -125,7 +125,7 @@ export const SearchableTechnicianSelect: React.FC<SearchableTechnicianSelectProp
                 onSelect('');
                 setSearchTerm('');
               }}
-              className="p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors"
+              className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-full transition-colors"
               title="Limpiar selección"
             >
               <X className="w-3.5 h-3.5" />
@@ -133,7 +133,7 @@ export const SearchableTechnicianSelect: React.FC<SearchableTechnicianSelectProp
           )}
           <ChevronDown
             className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${
-              isOpen ? 'rotate-180 text-unalm-600' : ''
+              isOpen ? 'rotate-180 text-unalm-600 dark:text-emerald-400' : ''
             }`}
           />
         </div>
@@ -141,9 +141,9 @@ export const SearchableTechnicianSelect: React.FC<SearchableTechnicianSelectProp
 
       {/* Floating Dropdown */}
       {isOpen && !disabled && (
-        <div className="absolute z-50 left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden animate-in fade-in slide-in-from-top-1">
+        <div className="absolute z-50 left-0 right-0 mt-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl overflow-hidden animate-in fade-in slide-in-from-top-1">
           {/* Live Search Input */}
-          <div className="p-2 border-b border-slate-100 bg-slate-50/80 sticky top-0 z-10">
+          <div className="p-2 border-b border-slate-100 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/80 sticky top-0 z-10">
             <div className="relative">
               <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
@@ -152,13 +152,13 @@ export const SearchableTechnicianSelect: React.FC<SearchableTechnicianSelectProp
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Escribe especialidad, nombre, apellido, cargo o DNI..."
-                className="w-full pl-8 pr-7 py-2 border border-slate-300 rounded-xl text-xs bg-white focus:outline-none focus:ring-2 focus:ring-unalm-500 font-medium"
+                className="w-full pl-8 pr-7 py-2 border border-slate-300 dark:border-slate-600 rounded-xl text-xs bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-unalm-500 font-medium"
               />
               {searchTerm && (
                 <button
                   type="button"
                   onClick={() => setSearchTerm('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -171,7 +171,7 @@ export const SearchableTechnicianSelect: React.FC<SearchableTechnicianSelectProp
           </div>
 
           {/* Technicians List */}
-          <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+          <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-700">
             {filteredTechs.length > 0 ? (
               filteredTechs.map((tech) => {
                 const isSelected = tech.id === Number(selectedTechId);
@@ -185,8 +185,8 @@ export const SearchableTechnicianSelect: React.FC<SearchableTechnicianSelectProp
                       setIsOpen(false);
                       setSearchTerm('');
                     }}
-                    className={`p-2.5 hover:bg-unalm-50/80 cursor-pointer transition-colors flex items-center justify-between space-x-3 ${
-                      isSelected ? 'bg-unalm-50 border-l-4 border-unalm-600' : ''
+                    className={`p-2.5 hover:bg-unalm-50/80 dark:hover:bg-slate-700/80 cursor-pointer transition-colors flex items-center justify-between space-x-3 ${
+                      isSelected ? 'bg-unalm-50 dark:bg-emerald-950/40 border-l-4 border-unalm-600 dark:border-emerald-500' : ''
                     }`}
                   >
                     <div className="flex items-center space-x-2.5 truncate">
@@ -194,7 +194,7 @@ export const SearchableTechnicianSelect: React.FC<SearchableTechnicianSelectProp
                         className={`w-8 h-8 rounded-full font-bold flex items-center justify-center text-xs shrink-0 ${
                           isSelected
                             ? 'bg-unalm-600 text-white shadow-xs'
-                            : 'bg-slate-100 text-slate-700 border border-slate-200'
+                            : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-600'
                         }`}
                       >
                         {tech.nombres.charAt(0)}
@@ -202,7 +202,7 @@ export const SearchableTechnicianSelect: React.FC<SearchableTechnicianSelectProp
                       </div>
 
                       <div className="truncate text-left">
-                        <div className="text-xs font-bold text-slate-900 flex items-center space-x-1.5 truncate">
+                        <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center space-x-1.5 truncate">
                           <span>
                             {tech.nombres} {tech.apellidos}
                           </span>
@@ -210,13 +210,13 @@ export const SearchableTechnicianSelect: React.FC<SearchableTechnicianSelectProp
                             {badge.label}
                           </span>
                         </div>
-                        <div className="text-[10px] text-slate-500 truncate">
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                           {tech.facultadDependencia || tech.email} {tech.telefono ? `• ${tech.telefono}` : ''}
                         </div>
                       </div>
                     </div>
 
-                    {isSelected && <UserCheck className="w-4 h-4 text-unalm-600 shrink-0" />}
+                    {isSelected && <UserCheck className="w-4 h-4 text-unalm-600 dark:text-emerald-400 shrink-0" />}
                   </div>
                 );
               })
