@@ -90,7 +90,7 @@ export const AdminDashboardPage: React.FC = () => {
     csvContent += `Tickets en Cola (REPORTADO),${metrics.reportados},Pendientes de atencion\n`;
     csvContent += `Tickets en Atencion (ASIGNADO),${metrics.asignados},En proceso por especialistas\n`;
     csvContent += `Tickets Solucionados (RESUELTO),${metrics.resueltos},Solucionados satisfactoriamente\n`;
-    csvContent += `Tiempo Promedio de Solucion (MTTR),${metrics.tiempoPromedioResolucionHoras} horas,Mean Time to Resolution\n`;
+    csvContent += `Tiempo Promedio de Solucion,${metrics.tiempoPromedioResolucionHoras} horas,Promedio de tiempo hasta la resolucion\n`;
     csvContent += `Efectividad de Atención Operativa,${metrics.cumplimientoSlaPorcentaje}%,Porcentaje de atención técnica resuelta\n`;
     csvContent += `Indice de Calidad y Satisfaccion (CSAT),${metrics.satisfaccionPromedio} / 5.0,Promedio de calificacion de usuarios\n\n`;
 
@@ -132,7 +132,7 @@ export const AdminDashboardPage: React.FC = () => {
         <div>
           <div className="flex items-center space-x-2 text-unalm-600 font-bold text-xs uppercase tracking-wider mb-1">
             <Activity className="w-4 h-4" />
-            <span>Monitoreo en Tiempo Real (ITIL v4 & ROF UNALM 2023)</span>
+            <span>Monitoreo en Tiempo Real • Gestión Operativa UNALM</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
             Dashboard Directivo & Trazabilidad
@@ -257,7 +257,7 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
             </div>
 
-            {/* MTTR Tiempo Promedio */}
+            {/* Tiempo Promedio */}
             <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs relative overflow-hidden card-hover-effect">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
@@ -271,7 +271,7 @@ export const AdminDashboardPage: React.FC = () => {
                 {metrics?.tiempoPromedioResolucionHoras || 0} <span className="text-base font-semibold text-slate-500">horas</span>
               </p>
               <p className="text-[11px] text-slate-400 mt-2">
-                MTTR (Mean Time to Resolution) ITIL v4
+                Promedio desde reporte hasta solución
               </p>
             </div>
 
@@ -711,7 +711,7 @@ export const AdminDashboardPage: React.FC = () => {
                       Oficina de Tecnologías de la Información y Comunicaciones (OTIC)
                     </h3>
                     <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
-                      Sistema Integrado de Mesa de Ayuda, Gestión de Incidentes & Requerimientos (ITIL v4)
+                      Sistema Integrado de Mesa de Ayuda, Gestión de Incidentes & Requerimientos
                     </p>
                   </div>
                 </div>
@@ -758,7 +758,7 @@ export const AdminDashboardPage: React.FC = () => {
                     </span>
                   </div>
                   <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-300 text-center">
-                    <span className="text-[10px] font-bold text-slate-600 uppercase block tracking-wider">Tiempo Medio (MTTR)</span>
+                    <span className="text-[10px] font-bold text-slate-600 uppercase block tracking-wider">Tiempo Promedio</span>
                     <span className="text-2xl font-black text-slate-900 mt-1 block">{metrics?.tiempoPromedioResolucionHoras || 0}h</span>
                     <span className="text-[10px] text-slate-500 font-medium block mt-1">
                       Promedio de resolución
@@ -889,7 +889,7 @@ export const AdminDashboardPage: React.FC = () => {
 
               {/* Document footer notice */}
               <div className="pt-4 border-t border-slate-200 text-center text-[10px] text-slate-400 font-mono avoid-page-break">
-                Documento generado automáticamente por el Sistema de Mesa de Ayuda OTIC - UNALM • Conforme a las directivas ITIL v4 de Gestión del Servicio
+                Documento generado automáticamente por el Sistema de Mesa de Ayuda OTIC - UNALM • Gestión del Servicio Institucional
               </div>
             </div>
           </div>

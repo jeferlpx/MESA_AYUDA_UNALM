@@ -18,6 +18,7 @@ import {
   Star,
   Laptop,
   UserPlus,
+  Building2,
   ChevronLeft,
   ChevronRight,
   PanelLeftClose,
@@ -90,6 +91,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     'MESA_AYUDA_SG'
   );
   const isAdmin = hasRole('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG');
+  const isSuperAdmin = hasRole('ADMIN');
   const isMesaAyuda = hasRole('MESA_AYUDA');
   const isMesaAyudaSG = hasRole('MESA_AYUDA_SG');
   const isSGUser = hasRole('MESA_AYUDA_SG', 'TECNICO_SG', 'SUPERVISOR_SG');
@@ -314,11 +316,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
               'bg-gradient-to-r from-purple-600 to-purple-700 shadow-purple-700/20 dark:shadow-purple-950/40'
             )}
 
-          {/* 10. Catálogo ITIL (Admin) */}
+          {/* 10. Catálogo de Servicios (Admin) */}
           {isAdmin &&
             renderNavItem(
               'admin-catalog',
-              'Catálogo ITIL & SLAs',
+              'Catálogo de Servicios & SLAs',
               Layers,
               'text-indigo-600 dark:text-indigo-400',
               'bg-gradient-to-r from-indigo-600 to-indigo-700 shadow-indigo-700/20 dark:shadow-indigo-950/40'
@@ -343,6 +345,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
               'text-teal-600 dark:text-teal-400',
               'bg-gradient-to-r from-teal-600 to-teal-700 shadow-teal-700/20 dark:shadow-teal-950/40'
             )}
+
+          {/* 13. Facultades, Dependencias y Unidades Orgánicas (Solo Administrador General) */}
+          {isSuperAdmin &&
+            renderNavItem(
+              'admin-dependencias',
+              'Facultades y Dependencias',
+              Building2,
+              'text-amber-600 dark:text-amber-400',
+              'bg-gradient-to-r from-amber-600 to-orange-600 shadow-amber-700/20 dark:shadow-amber-950/40'
+            )}
         </nav>
       </div>
 
@@ -353,7 +365,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shadow-xs shadow-emerald-500/50" />
             <span>{isSGUser ? 'Servicios Generales UNALM' : 'Mesa de Ayuda UNALM'}</span>
           </div>
-          <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium tracking-wide">ROF UNALM • ITIL v4</p>
+          <p className="text-[10px] text-slate-400 dark:text-slate-500 font-medium tracking-wide">OTIC • Gestión de Servicios</p>
         </div>
       ) : (
         <div className="flex justify-center py-2" title="Mesa de Ayuda UNALM">

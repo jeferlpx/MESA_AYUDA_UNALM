@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { UserProfileModal } from './UserProfileModal';
 import { LogOut, Sun, Moon, Menu } from 'lucide-react';
-import { getAssetUrl } from '../services/api';
+import { api, getAssetUrl } from '../services/api';
 
 interface NavbarProps {
   onToggleMobileMenu?: () => void;
@@ -24,9 +24,18 @@ const ROLE_CONFIG: Record<string, { label: string; badgeClass: string }> = {
 };
 
 export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu }) => {
-  const { user, logout } = useAuth();
+  const { user, logout, updateUser } = useAuth();
   const { theme, toggleTheme, isDark } = useTheme();
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+
+  const handleToggleTheme = () => {
+    const nextTheme = theme === 'light' ? 'dark' : 'light';
+    toggleTheme();
+    if (user) {
+      updateUser({ temaPreferido: nextTheme });
+      api.updateThemePreference(nextTheme).catch(() => {});
+    }
+  };
 
   const activeRoles = user?.roles && user.roles.length > 0 ? user.roles : (user?.rol ? [user.rol] : []);
 
@@ -72,7 +81,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu }) => {
                 {/* Botón de Modo Oscuro / Modo Claro - SIEMPRE VISIBLE */}
                 <button
                   type="button"
-                  onClick={toggleTheme}
+                  onClick={handleToggleTheme}
                   title={isDark ? 'Cambiar a Modo Claro (Día)' : 'Cambiar a Modo Oscuro (Noche)'}
                   aria-label="Alternar tema visual"
                   className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-white/10 dark:bg-slate-800/80 hover:bg-white/20 dark:hover:bg-slate-700 text-amber-200 dark:text-amber-300 transition-all duration-200 border border-white/10 dark:border-slate-700/60 shadow-xs active:scale-95 flex items-center justify-center shrink-0 cursor-pointer"

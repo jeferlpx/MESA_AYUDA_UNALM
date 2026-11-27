@@ -69,6 +69,8 @@ export const TopNavigationBar: React.FC<TopNavigationBarProps> = ({
         return 'Inspecciones SIGI';
       case 'admin-ad-requests':
         return 'Solicitudes Directorio Activo';
+      case 'admin-dependencias':
+        return 'Facultades y Dependencias';
       default:
         return 'Mesa de Ayuda';
     }

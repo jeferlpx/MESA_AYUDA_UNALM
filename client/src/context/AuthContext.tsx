@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User, RoleCode } from '../types';
 import { api } from '../services/api';
+import { useTheme } from './ThemeContext';
 
 interface AuthContextType {
   user: User | null;
@@ -20,12 +21,20 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const { setTheme } = useTheme();
+
+  const applyUserTheme = (u?: User | null) => {
+    if (u?.temaPreferido === 'dark' || u?.temaPreferido === 'light') {
+      setTheme(u.temaPreferido);
+    }
+  };
 
   const refreshUser = async () => {
     try {
       const res = await api.getProfile();
       if (res.success && res.data) {
         setUser(res.data);
+        applyUserTheme(res.data);
       }
     } catch (err) {
       console.error('Error refreshing user profile in AuthContext:', err);
@@ -55,6 +64,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .then((res) => {
           if (res.success && res.data) {
             setUser(res.data);
+            applyUserTheme(res.data);
           } else {
             localStorage.removeItem('otic_token');
             setUser(null);
@@ -75,6 +85,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const res = await api.login(email, password);
     if (res.success && res.data?.token && res.data?.user) {
       localStorage.setItem('otic_token', res.data.token);
+      applyUserTheme(res.data.user);
       if (!deferSetUser) {
         setUser(res.data.user);
       }
@@ -87,6 +98,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const res = await api.ldapLogin(username, password);
     if (res.success && res.data?.token && res.data?.user) {
       localStorage.setItem('otic_token', res.data.token);
+      applyUserTheme(res.data.user);
       if (!deferSetUser) {
         setUser(res.data.user);
       }
@@ -96,6 +108,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const completeLogin = (authenticatedUser: User) => {
+    applyUserTheme(authenticatedUser);
     setUser(authenticatedUser);
   };
 

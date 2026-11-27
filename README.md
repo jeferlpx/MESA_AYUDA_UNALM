@@ -1,14 +1,14 @@
-# 🏛️ Plataforma Integral de Mesa de Ayuda y Gestión de Servicios (ITIL v4)
+# 🏛️ Plataforma Integral de Mesa de Ayuda y Gestión de Servicios
 ### Solución Empresarial In-House para Tecnologías de Información (OTIC), Mantenimiento de Infraestructura (Servicios Generales) y Gestión Patrimonial
 
-[![Release](https://img.shields.io/badge/Release-v2.6.0-emerald.svg)](https://github.com/jeferlpx/MESA_AYUDA_UNALM/releases)
+[![Release](https://img.shields.io/badge/Release-v2.7.0-emerald.svg)](https://github.com/jeferlpx/MESA_AYUDA_UNALM/releases)
 [![Node.js](https://img.shields.io/badge/Node.js-20_LTS-green.svg)](https://nodejs.org/)
 [![React](https://img.shields.io/badge/React-18-blue.svg)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.4-3178c6.svg)](https://www.typescriptlang.org/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0-orange.svg)](https://www.mysql.com/)
 [![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4-38bdf8.svg)](https://tailwindcss.com/)
 [![Active Directory](https://img.shields.io/badge/LDAPS-Active_Directory-0078d4.svg)](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/active-directory-domain-services)
-[![ITIL v4](https://img.shields.io/badge/ITIL-v4_Compliant-purple.svg)](https://www.axelos.com/)
+[![Security Hardened](https://img.shields.io/badge/Security-Hardened_2026-teal.svg)](https://owasp.org/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ed.svg)](https://www.docker.com/)
 
 ---
@@ -17,13 +17,14 @@
 
 La **Plataforma Integral de Mesa de Ayuda** es un sistema web de alto rendimiento diseñado para centralizar, automatizar y auditar la atención de incidencias técnicas, solicitudes de servicio, órdenes de trabajo de mantenimiento e inspecciones preventivas en instituciones públicas, universidades, ministerios, municipalidades y corporaciones privadas.
 
-Construida bajo los estándares de mejores prácticas **ITIL v4**, la plataforma implementa:
+La plataforma implementa:
 - Gestión del ciclo de vida de tickets con control riguroso de acuerdos de nivel de servicio (**SLA**) en tiempo real.
 - **Doble autenticación unificada**: integración nativa con controladores de dominio **Active Directory (LDAPS puerto 636)** y contingencia local con cifrado **bcrypt**.
-- **Diseño Ultra Responsivo (Mobile First)** con soporte completo de **Modo Oscuro / Modo Claro** persistente.
+- **Diseño Ultra Responsivo (Mobile First)** con soporte completo de **Modo Oscuro / Modo Claro** tanto en el Login como en el portal, con **preferencia persistente por usuario en base de datos (`tema_preferido`)** sincronizada entre dispositivos y sesiones.
 - **Compresor inteligente de fotos y evidencias estilo WhatsApp**: comprime imágenes de hasta 25MB tomadas desde celulares a ~300KB en milisegundos sin pérdida perceptible de calidad antes de subir al servidor.
-- **Herramientas de Mesa de Ayuda Avanzada**: registro de tickets de emergencia/regularización para usuarios presenciales/telefónicos y consolidación/anidación de tickets duplicados.
-- **Módulo de Depuración Administrativa con PIN Maestro (`1308`)**: purga definitiva física y lógica de tickets de prueba o auditoría.
+- **Endurecimiento de Seguridad Integral (OWASP / Pentest Ready 2026)**: validación binaria de archivos (*magic bytes*), bloqueo estricto de SVG/políglotas y ejecución activa en `/uploads`, Rate Limiting anti-fuerza bruta, sanitización anti-LDAP Injection y anti-HTML/SMTP Injection, cabeceras Helmet CSP y control RBAC/anti-IDOR en todos los endpoints de tickets.
+- **Herramientas de Mesa de Ayuda Avanzada**: registro de tickets de emergencia/regularización, filtro estricto de especialistas por categoría de servicio, consolidación/anidación de tickets duplicados y catálogo dinámico de facultades/dependencias (`dependencias_unalm`).
+- **Módulo de Depuración Administrativa con PIN Maestro**: purga definitiva física y lógica de tickets de prueba o auditoría protegida con comparación en tiempo constante y limitación de intentos.
 - **Trazabilidad Patrimonial (Hoja de Vida de Equipos)**: consulta del historial de reparaciones y mantenimientos por código patrimonial / número de serie.
 
 ---
@@ -81,12 +82,18 @@ La plataforma dispone de un control de acceso granular basado en 6 roles princip
 
 ---
 
-## ⚡ Capacidades Destacadas (v2.6.0)
+## ⚡ Capacidades Destacadas (v2.7.0)
 
-### 1. 📱 Diseño Ultra Responsivo y Modo Oscuro / Claro
-- Interfaz adaptativa optimizada para teléfonos móviles, tablets y monitores ultrawide.
-- Sistema de temas (Dark/Light mode) con selector accesible en cabecera y persistencia automática en `localStorage`.
-- En dispositivos móviles, las tablas complejas se transforman automáticamente en tarjetas táctiles inteligentes sin scroll horizontal indeseado.
+### 1. 📱 Diseño Ultra Responsivo, Modo Oscuro/Claro Persistente y Bandeja Compacta
+- Interfaz adaptativa optimizada para teléfonos móviles, tablets y monitores de escritorio.
+- Selector de tema Claro/Oscuro disponible tanto en la pantalla de Login como en la cabecera, con persistencia automática en base de datos (`usuarios.tema_preferido` vía `PUT /api/users/profile/theme`) para conservar la preferencia del usuario entre sesiones y dispositivos.
+- Bandeja de Atención con columna `CÓDIGO` compacta, distintivo `Con bien inv.` para tickets con equipo patrimonial, acciones apiladas verticalmente sin scroll horizontal y distinción clara entre **Urgencia del Usuario** y **Complejidad de Mesa de Ayuda** en el detalle del ticket.
+- Sección **Mis Requerimientos Atendidos** encapsulada en tabla fija responsiva para visualizarse completa en pantalla.
+
+### 2. 🛡️ Seguridad Endurecida (Pentest / OWASP Ready)
+- **Carga Segura de Archivos**: verificación estricta de extensión + MIME + firma binaria (*magic bytes*) en `upload.middleware.ts`, bloqueo de `.svg` y payloads políglotas/HTML/PHP, sandbox CSP (`default-src 'none'; sandbox`) y bloqueo `403` en Nginx/Express para archivos activos en `/uploads`.
+- **Control de Acceso y Anti-IDOR**: validación centralizada (`assertTicketAccess`) por rol, módulo (`OTIC` / `SERVICIOS_GENERALES`), titularidad y asignación en comentarios, adjuntos, cambios de estado, reapertura, derivación, fusión y encuestas.
+- **Protección contra Inyecciones y Fuerza Bruta**: escapado RFC 4515 contra LDAP Injection, escape HTML y saneamiento CRLF contra HTML/SMTP Injection, sanitización de null-bytes y prototype pollution, comparación en tiempo constante de PIN (`crypto.timingSafeEqual`) y Rate Limiting en login, registro, PIN y API.
 
 ### 2. 🗜️ Compresor de Imágenes Inteligente (Client-Side)
 - Soporte para adjuntar evidencias y fotos tomadas en alta resolución con celulares modernos (hasta 25MB por imagen).
@@ -162,14 +169,15 @@ MESA_AYUDA_UNALM/
 │       └── 01-schema.sql            # Script de inicialización para contenedor MySQL
 ├── server/                          # Backend API REST (Node.js + Express + TypeScript)
 │   ├── src/
-│   │   ├── config/                  # Conexión a BD MySQL, inicialización y entorno
-│   │   ├── controllers/             # Controladores de negocio (tickets, auth, users, admin, etc.)
-│   │   ├── middlewares/             # Middlewares JWT, RBAC, subida de archivos con Multer
+│   │   ├── config/                  # Conexión a BD MySQL, migraciones automáticas y entorno
+│   │   ├── controllers/             # Controladores de negocio (tickets, auth, users, admin, dependencias)
+│   │   ├── data/                    # Catálogo seed de dependencias orgánicas institucionales
+│   │   ├── middlewares/             # Middlewares JWT, RBAC, rate-limit, sanitización y Multer (magic-bytes)
 │   │   ├── models/                  # Consultas transaccionales y modelos SQL
 │   │   ├── routes/                  # Definición de rutas y endpoints de la API
 │   │   ├── services/                # Servicios de Active Directory (LDAP) y correo (SMTP)
 │   │   ├── utils/                   # Utilidades de SLA, cálculo de prioridad y correlativos
-│   │   └── app.ts                   # Punto de entrada de la aplicación Express
+│   │   └── app.ts                   # Punto de entrada Express con Helmet CSP, CORS y seguridad
 │   ├── scripts/                     # Scripts de automatización (sincronizador LDAP en lote)
 │   ├── package.json                 # Dependencias y scripts del backend
 │   └── tsconfig.json                # Configuración de compilación TypeScript
@@ -275,10 +283,16 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
+    # Bloqueo preventivo de ejecución de archivos activos (Anti-XSS en evidencias)
+    location ~* ^/(app/)?uploads/.*\.(svg|html?|xhtml|js|mjs|php|sh|xml)$ {
+        return 403;
+    }
+
     location /uploads/ {
-        alias /var/www/mesa-ayuda/uploads/;
+        alias /srv/repositorio/documentos/;
         expires 30d;
         add_header Cache-Control "public, no-transform";
+        add_header X-Content-Type-Options "nosniff" always;
     }
 }
 ```
@@ -331,7 +345,7 @@ Esta plataforma fue desarrollada con una arquitectura modular y desacoplada para
 1. Sustituya el archivo `client/public/escudo-color.png` con el logotipo oficial de la entidad compradora/receptora (se recomienda formato PNG con transparencia, mínimo 512x512 píxeles).
 2. Sustituya `client/public/favicon.png` con el isotipo de la nueva institución.
 3. En `client/index.html` ajuste las etiquetas `<title>` y `<meta name="description">`.
-4. En `client/src/pages/Login.tsx` personalice los textos institucionales («Mesa de Ayuda Institucional», «Gobierno Regional / Ministerio / Empresa»).
+4. En `client/src/pages/LoginPage.tsx` personalice los textos institucionales («Mesa de Ayuda Institucional», nombre y lema de la entidad).
 
 ### Paso 2: Organigrama Institucional y Dependencias
 - Abra el archivo `client/src/data/unalmStructure.ts` y sustituya las facultades y departamentos por el mapa de dependencias, gerencias, direcciones u oficinas de la nueva organización.
@@ -366,21 +380,34 @@ Esta plataforma fue desarrollada con una arquitectura modular y desacoplada para
 
 | Método | Endpoint | Acceso Requerido | Descripción |
 | :--- | :--- | :---: | :--- |
-| `POST` | `/api/auth/login` | Público | Autenticación de usuario con AD (LDAPS) o BD local; genera token JWT |
-| `POST` | `/api/auth/solicitar-cuenta-ad` | Público | Registro público de solicitud de alta de cuenta institucional en AD |
-| `GET` | `/api/auth/me` | Autenticado | Obtiene los datos del perfil y rol de la sesión activa |
-| `GET` | `/api/tickets` | Autenticado | Listado filtrado de tickets según el rol y permisos del usuario |
-| `POST` | `/api/tickets` | Autenticado | Creación de nuevo ticket de atención con evidencias y datos patrimoniales |
-| `POST` | `/api/tickets/emergencia` | Mesa de Ayuda / Admin | Registro de ticket de emergencia o regularización para terceros |
-| `POST` | `/api/tickets/unificar` | Mesa de Ayuda / Admin | Consolidación y anidación de tickets duplicados bajo un ticket maestro |
-| `DELETE`| `/api/tickets/admin/purge-ticket`| Admin con PIN | Purga y eliminación física definitiva de ticket con PIN maestro `1308` |
-| `GET` | `/api/tickets/:id/hoja-vida` | Autenticado | Historial de atenciones sobre un bien patrimonial |
+| `POST` | `/api/auth/ldap-login` | Público (Rate-limited) | Autenticación principal con Active Directory (LDAPS) y fallback seguro en BD local (`bcrypt`) |
+| `POST` | `/api/auth/login` | Público (Rate-limited) | Autenticación contra cuentas locales registradas en MySQL (`bcrypt`) |
+| `POST` | `/api/auth/solicitar-cuenta` | Público (Rate-limited) | Registro público de solicitud de alta de cuenta institucional en AD |
+| `GET` | `/api/auth/me` | Autenticado | Obtiene los datos del perfil, rol y `tema_preferido` de la sesión activa |
+| `PUT` | `/api/users/profile/theme` | Autenticado | Persiste en MySQL la preferencia visual (`light` / `dark`) del usuario |
+| `GET` | `/api/tickets` | Autenticado | Listado filtrado de tickets según rol, permisos y módulo |
+| `POST` | `/api/tickets` | Autenticado | Creación de nuevo ticket (regular o de emergencia por Mesa/Admin) con evidencias validadas |
+| `POST` | `/api/tickets/merge` | Mesa de Ayuda / Admin | Consolidación y anidación de tickets duplicados bajo un ticket principal |
+| `POST` | `/api/tickets/:id/unmerge` | Mesa de Ayuda / Admin | Desanidamiento de un ticket secundario |
+| `POST` | `/api/tickets/purge` | Admin con PIN | Purga y eliminación física definitiva de ticket verificada por PIN maestro (`timingSafeEqual`) |
+| `GET` | `/api/tickets/inventory/:inventoryNumber` | Autenticado | Hoja de vida e historial de atenciones sobre un bien patrimonial |
 | `GET` | `/api/admin/ad-requests` | Administrador | Listado y supervisión de solicitudes de cuenta en Directorio Activo |
-| `PUT` | `/api/admin/ad-requests/:id/status`| Administrador | Actualización del estado de atención de la solicitud de cuenta |
+| `PATCH` | `/api/admin/ad-requests/:id/status` | Administrador | Actualización del estado de atención de la solicitud de cuenta |
 | `GET` | `/api/users` | Supervisor / Admin | Listado de usuarios institucionales y especialistas técnicos |
 | `POST` | `/api/users/sync-ldap` | Administrador | Sincronización en lote de cuentas de usuario desde Active Directory |
-| `DELETE`| `/api/users/:id` | Administrador | Eliminación definitiva (hard delete) con desacoplamiento de logs |
-| `GET` | `/api/catalogo` | Autenticado | Catálogo de servicios y categorías con tiempos SLA definidos |
+| `DELETE` | `/api/users/:id` | Administrador | Eliminación definitiva (hard delete) con desacoplamiento seguro de trazabilidad |
+| `GET` | `/api/dependencias` | Autenticado | Catálogo administrable de facultades, oficinas y unidades orgánicas (`dependencias_unalm`) |
+| `GET` | `/api/catalog/categories` | Autenticado | Catálogo de servicios y categorías con tiempos de atención definidos |
+
+---
+
+## 📋 Historial de Cambios — Versión 2.7.0
+
+- **Endurecimiento Integral de Seguridad (2026):** Eliminación de contraseñas maestras de prueba en autenticación local, validación real de archivos por *magic bytes* y bloqueo de SVG/políglotas activos en Multer y Nginx (`403`), *rate limiting* por IP, cabeceras Helmet CSP, protección RBAC/anti-IDOR en tickets y archivos, escape RFC 4515 en LDAP, escape HTML/CRLF en notificaciones SMTP y validación temporal segura (`crypto.timingSafeEqual`) del PIN de purga.
+- **Preferencia de Tema Persistente por Usuario:** Nueva columna `usuarios.tema_preferido` (`light`/`dark`) sincronizada vía `PUT /api/users/profile/theme`, funcional desde el Login (contraste adaptado en modo claro/oscuro) y persistente entre sesiones y dispositivos.
+- **Mejoras UX en Bandejas y Detalle de Ticket:** Compactación de columnas en Bandeja de Especialistas y *Mis Requerimientos Atendidos* con acciones apiladas y distintivo de bienes inventariables; diferenciación clara entre `Urgencia Usuario` y `Complejidad Mesa de Ayuda`; mejoras de contraste en modo oscuro para `Trazabilidad & Línea de Vida`.
+- **Gestión Dinámica de Dependencias:** Módulo administrador (`dependencias_unalm`) integrado con buscador jerárquico en formularios de tickets y registro AD.
+- **Estandarización Corporativa:** Retiro de etiquetas metodológicas externas de textos, correos y esquemas del sistema.
 
 ---
 

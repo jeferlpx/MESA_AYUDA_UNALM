@@ -58,7 +58,11 @@ export const FileUploader: React.FC<FileUploaderProps> = ({
     }
 
     const ext = `.${rawFile.name.split('.').pop()?.toLowerCase()}`;
-    if (!acceptedFormats.includes(ext) && !rawFile.type.startsWith('image/')) {
+    const allowedExtList = acceptedFormats.split(',').map((s) => s.trim().toLowerCase());
+    if (ext === '.svg' || rawFile.type === 'image/svg+xml') {
+      throw new Error(`Formato SVG no permitido por política de seguridad ("${rawFile.name}"). Use PNG, JPG, WEBP, PDF o DOCX.`);
+    }
+    if (!allowedExtList.includes(ext)) {
       throw new Error(`Formato no permitido en "${rawFile.name}". Use: ${acceptedFormats}`);
     }
 

@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { UNALM_ORGANIGRAM_UNITS, UNALMOrgUnit } from '../data/unalmStructure';
+import { api } from '../services/api';
+import { DependenciaUNALM } from '../types';
 import {
   Building2,
   Search,
@@ -7,14 +9,43 @@ import {
   ChevronDown,
   X,
   GraduationCap,
-  Briefcase,
   Shield,
   Laptop,
   BookOpen,
   FlaskConical,
   Wrench,
-  Sparkles,
 } from 'lucide-react';
+
+// Caché en memoria compartida entre instancias del selector
+let cachedUnits: UNALMOrgUnit[] | null = null;
+let fetchPromise: Promise<UNALMOrgUnit[] | null> | null = null;
+
+async function fetchLiveDependencias(forceRefresh = false): Promise<UNALMOrgUnit[] | null> {
+  if (!forceRefresh && cachedUnits) return cachedUnits;
+  if (!forceRefresh && fetchPromise) return fetchPromise;
+
+  fetchPromise = api
+    .getDependencias()
+    .then((res) => {
+      if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
+        const mapped: UNALMOrgUnit[] = (res.data as DependenciaUNALM[]).map((d) => ({
+          id: `dep-${d.id}`,
+          nombre: d.nombre,
+          categoria: d.categoria,
+          sigla: d.sigla || undefined,
+        }));
+        cachedUnits = mapped;
+        return mapped;
+      }
+      return null;
+    })
+    .catch(() => null)
+    .finally(() => {
+      fetchPromise = null;
+    });
+
+  return fetchPromise;
+}
 
 interface SearchableDependenciaSelectProps {
   value: string;
@@ -37,8 +68,29 @@ export const SearchableDependenciaSelect: React.FC<SearchableDependenciaSelectPr
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [units, setUnits] = useState<UNALMOrgUnit[]>(cachedUnits || UNALM_ORGANIGRAM_UNITS);
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchLiveDependencias().then((live) => {
+      if (mounted && live) setUnits(live);
+    });
+
+    const handleUpdated = () => {
+      cachedUnits = null;
+      fetchLiveDependencias(true).then((live) => {
+        if (mounted && live) setUnits(live);
+      });
+    };
+
+    window.addEventListener('unalm_dependencias_updated', handleUpdated);
+    return () => {
+      mounted = false;
+      window.removeEventListener('unalm_dependencias_updated', handleUpdated);
+    };
+  }, []);
 
   // Close when clicking outside
   useEffect(() => {
@@ -60,15 +112,15 @@ export const SearchableDependenciaSelect: React.FC<SearchableDependenciaSelectPr
 
   // Filter units based on search query
   const filteredUnits = useMemo(() => {
-    if (!search.trim()) return UNALM_ORGANIGRAM_UNITS;
+    if (!search.trim()) return units;
     const q = search.toLowerCase().trim();
-    return UNALM_ORGANIGRAM_UNITS.filter(
+    return units.filter(
       (u) =>
         u.nombre.toLowerCase().includes(q) ||
         u.categoria.toLowerCase().includes(q) ||
         (u.sigla && u.sigla.toLowerCase().includes(q))
     );
-  }, [search]);
+  }, [search, units]);
 
   // Group filtered units by category
   const groupedUnits = useMemo(() => {

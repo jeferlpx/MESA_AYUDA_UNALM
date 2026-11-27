@@ -1,6 +1,6 @@
 -- =============================================================================
 -- SISTEMA DE MESA DE AYUDA IN-HOUSE - OTIC & SERVICIOS GENERALES UNALM
--- ESQUEMA COMPLETO DE BASE DE DATOS Y SEEDERS INSTITUCIONALES (ITIL v4 READY)
+-- ESQUEMA COMPLETO DE BASE DE DATOS Y SEEDERS INSTITUCIONALES
 -- Base de Datos: mesaayuda_db | Motor: MySQL 8.0+ / MariaDB 10.5+
 -- =============================================================================
 
@@ -58,6 +58,7 @@ CREATE TABLE `usuarios` (
   `telefono` VARCHAR(30) NULL,
   `anexo` VARCHAR(50) NULL,
   `foto_perfil` VARCHAR(255) NULL,
+  `tema_preferido` ENUM('light', 'dark') NOT NULL DEFAULT 'light',
   `estado` ENUM('ACTIVO', 'INACTIVO', 'BLOQUEADO') DEFAULT 'ACTIVO',
   `ultimo_acceso` DATETIME NULL,
   `creado_en` DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -84,7 +85,7 @@ CREATE TABLE IF NOT EXISTS `usuario_roles` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =============================================================================
--- 3. TABLA CATEGORIAS DE SERVICIO (CATÁLOGO ITIL v4: OTIC Y SERVICIOS GENERALES)
+-- 3. TABLA CATEGORIAS DE SERVICIO (CATÁLOGO: OTIC Y SERVICIOS GENERALES)
 -- =============================================================================
 CREATE TABLE `categorias_servicio` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -162,7 +163,7 @@ CREATE TABLE `hallazgos_inspeccion` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =============================================================================
--- 7. TABLA TICKETS (INCIDENTES Y SOLICITUDES ITIL / SERVICIOS GENERALES)
+-- 7. TABLA TICKETS (INCIDENTES Y SOLICITUDES OTIC / SERVICIOS GENERALES)
 -- =============================================================================
 CREATE TABLE `tickets` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -276,7 +277,7 @@ CREATE TABLE `adjuntos` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =============================================================================
--- 10. TABLA ENCUESTAS DE SATISFACCIÓN (CALIDAD ITIL)
+-- 10. TABLA ENCUESTAS DE SATISFACCIÓN (CALIDAD DE SERVICIO)
 -- =============================================================================
 CREATE TABLE `encuestas_satisfaccion` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -381,7 +382,7 @@ INSERT INTO `roles` (`id`, `codigo`, `nombre`, `descripcion`) VALUES
 (4, 'SOLICITANTE', 'Usuario Final UNALM', 'Alumnos, docentes y administrativos que registran requerimientos'),
 (5, 'MESA_AYUDA', 'Mesa de Ayuda OTIC', 'Triage, derivación y gestión de colas de tickets OTIC'),
 (6, 'MESA_AYUDA_SG', 'Mesa de Ayuda Servicios Generales', 'Triage, derivación y gestión de colas de tickets de Servicios Generales e Infraestructura'),
-(7, 'TECNICO_SG', 'Especialista Servicios Generales', 'Atención y resolución técnica en rubros de mantenimiento e infraestructura (ROF UNALM)'),
+(7, 'TECNICO_SG', 'Especialista Servicios Generales', 'Atención y resolución técnica en rubros de mantenimiento e infraestructura'),
 (8, 'SUPERVISOR_SG', 'Supervisor Servicios Generales', 'Jefatura y supervisión de la Unidad de Servicios Generales y Mantenimiento'),
 (9, 'ESPECIALISTA_REDES', 'Especialista en Redes', 'Atención y resolución técnica de incidencias en conectividad, cableado, fibra óptica y switches'),
 (10, 'ESPECIALISTA_DESARROLLO', 'Especialista en Desarrollo', 'Atención y resolución técnica en sistemas, software, bases de datos y portales web');

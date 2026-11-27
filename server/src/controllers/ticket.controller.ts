@@ -1,13 +1,53 @@
 import { Response } from 'express';
+import crypto from 'crypto';
 import { TicketModel } from '../models/ticket.model';
 import { UserModel } from '../models/user.model';
 import { CategoryModel } from '../models/category.model';
 import { ConfigModel } from '../models/config.model';
 import { EmailService } from '../services/email.service';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { getUserRoles, hasAnyRole, parsePositiveInt } from '../middlewares/security.middleware';
 import { generateTicketCode } from '../utils/ticketCode';
 import { calculatePriority, calculateSLADeadlines } from '../utils/sla';
-import { TicketStatus, TicketImpact, TicketUrgency, TicketComplejidad } from '../types';
+import { TicketStatus, TicketImpact, TicketUrgency, TicketComplejidad, TicketDB, UserTokenPayload } from '../types';
+
+const ALLOWED_IMPACTS: TicketImpact[] = ['BAJO', 'MEDIO', 'ALTO'];
+const ALLOWED_URGENCIES: TicketUrgency[] = ['BAJA', 'MEDIA', 'ALTA', 'CRITICA'];
+const ALLOWED_TYPES = ['INCIDENTE', 'SOLICITUD_SERVICIO', 'MANTENIMIENTO_PREVENTIVO', 'MANTENIMIENTO_CORRECTIVO'];
+
+function assertTicketAccess(user: UserTokenPayload, ticket: TicketDB): string | null {
+  const roles = getUserRoles(user);
+  if (roles.includes('ADMIN')) return null;
+
+  const isTechOnly =
+    roles.some((r) => ['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG'].includes(r)) &&
+    !roles.some((r) => ['MESA_AYUDA', 'MESA_AYUDA_SG', 'SUPERVISOR', 'SUPERVISOR_SG'].includes(r));
+
+  if (roles.every((r) => r === 'SOLICITANTE')) {
+    return ticket.solicitante_id === user.id ? null : 'No tiene permiso para acceder a este ticket';
+  }
+
+  if (isTechOnly) {
+    const isAssigned =
+      ticket.tecnico_id === user.id ||
+      Boolean(ticket.tecnicos_asignados && ticket.tecnicos_asignados.some((a) => a.id === user.id));
+    if (!isAssigned) {
+      return 'No tiene permiso para acceder a tickets no asignados a su persona';
+    }
+  }
+
+  const hasOtic = roles.some((r) => ['MESA_AYUDA', 'SUPERVISOR', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO'].includes(r));
+  const hasSG = roles.some((r) => ['MESA_AYUDA_SG', 'SUPERVISOR_SG', 'TECNICO_SG'].includes(r));
+
+  if (ticket.modulo === 'OTIC' && !hasOtic && ticket.solicitante_id !== user.id) {
+    return 'Este ticket corresponde al área de OTIC';
+  }
+  if (ticket.modulo === 'SERVICIOS_GENERALES' && !hasSG && ticket.solicitante_id !== user.id) {
+    return 'Este ticket corresponde al área de Servicios Generales e Infraestructura';
+  }
+
+  return null;
+}
 
 export class TicketController {
   static async listTickets(req: AuthenticatedRequest, res: Response) {
@@ -42,33 +82,19 @@ export class TicketController {
     try {
       if (!req.user) return res.status(401).json({ success: false, message: 'No autenticado' });
 
-      const id = parseInt(req.params.id, 10);
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        return res.status(400).json({ success: false, message: 'ID de ticket inválido' });
+      }
       const ticket = await TicketModel.findById(id);
 
       if (!ticket) {
         return res.status(404).json({ success: false, message: 'Ticket no encontrado' });
       }
 
-      // Restricción de acceso para Solicitantes: solo pueden ver sus propios tickets
-      if (req.user.rol === 'SOLICITANTE' && ticket.solicitante_id !== req.user.id) {
-        return res.status(403).json({ success: false, message: 'No tiene permiso para ver este ticket' });
-      }
-
-      // Restricción para Técnicos: solo pueden ver tickets que les han sido asignados
-      if (['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG'].includes(req.user.rol)) {
-        const userId = req.user.id;
-        const isAssigned = ticket.tecnico_id === userId || (ticket.tecnicos_asignados && ticket.tecnicos_asignados.some((a) => a.id === userId));
-        if (!isAssigned) {
-          return res.status(403).json({ success: false, message: 'No tiene permiso para ver tickets no asignados a su persona' });
-        }
-      }
-
-      // Restricción para Mesa de Ayuda por área
-      if (req.user.rol === 'MESA_AYUDA' && ticket.modulo !== 'OTIC') {
-        return res.status(403).json({ success: false, message: 'Este ticket corresponde al área de Servicios Generales e Infraestructura' });
-      }
-      if (req.user.rol === 'MESA_AYUDA_SG' && ticket.modulo !== 'SERVICIOS_GENERALES') {
-        return res.status(403).json({ success: false, message: 'Este ticket corresponde al área de OTIC' });
+      const accessError = assertTicketAccess(req.user, ticket);
+      if (accessError) {
+        return res.status(403).json({ success: false, message: accessError });
       }
 
       const comments = await TicketModel.getComments(id, req.user.rol);
@@ -183,14 +209,19 @@ export class TicketController {
       if (!req.user) return res.status(401).json({ success: false, message: 'No autenticado' });
 
       const inventoryNumber = req.params.inventoryNumber;
-      if (!inventoryNumber || !inventoryNumber.trim()) {
-        return res.status(400).json({ success: false, message: 'Número de inventario es requerido' });
+      if (!inventoryNumber || !inventoryNumber.trim() || inventoryNumber.trim().length > 64) {
+        return res.status(400).json({ success: false, message: 'Número de inventario inválido' });
       }
 
       const tickets = await TicketModel.getHistoryByEquipment(inventoryNumber);
+      const isSolicitanteOnly = getUserRoles(req.user).every((r) => r === 'SOLICITANTE');
+      const sanitized = isSolicitanteOnly
+        ? tickets.map(({ solicitante_email, solicitante_telefono, tecnico_email, tecnico_telefono, ...rest }: any) => rest)
+        : tickets;
+
       return res.json({
         success: true,
-        data: tickets,
+        data: sanitized,
       });
     } catch (error: any) {
       console.error('[getEquipmentHistory Error]:', error);
@@ -279,7 +310,16 @@ export class TicketController {
         return res.status(400).json({ success: false, message: 'Título, descripción y categoría de servicio son requeridos' });
       }
 
-      const category = await CategoryModel.findById(parseInt(categoriaId, 10));
+      if (String(titulo).trim().length > 250 || String(descripcion).trim().length > 10000) {
+        return res.status(400).json({ success: false, message: 'El título o la descripción exceden la longitud máxima permitida' });
+      }
+
+      const parsedCatId = parsePositiveInt(categoriaId);
+      if (!parsedCatId) {
+        return res.status(400).json({ success: false, message: 'Categoría de servicio inválida' });
+      }
+
+      const category = await CategoryModel.findById(parsedCatId);
       if (!category) {
         return res.status(404).json({ success: false, message: 'La categoría de servicio no existe' });
       }
@@ -287,8 +327,11 @@ export class TicketController {
       const moduloTicket = category.modulo || 'OTIC';
       const isSG = moduloTicket === 'SERVICIOS_GENERALES';
 
-      const ticketImpact: TicketImpact = impacto || 'MEDIO';
-      const ticketUrgency: TicketUrgency = urgencia || (isEmergenciaFinal ? 'ALTA' : 'MEDIA');
+      const ticketImpact: TicketImpact = ALLOWED_IMPACTS.includes(impacto) ? impacto : 'MEDIO';
+      const ticketUrgency: TicketUrgency = ALLOWED_URGENCIES.includes(urgencia)
+        ? urgencia
+        : (isEmergenciaFinal ? 'ALTA' : 'MEDIA');
+      const ticketTipo = ALLOWED_TYPES.includes(tipo) ? tipo : 'INCIDENTE';
       const prioridad = calculatePriority(ticketImpact, ticketUrgency);
 
       // Si es Servicios Generales, no se aplican SLAs
@@ -351,9 +394,9 @@ export class TicketController {
       const newTicketId = await TicketModel.createTicket({
         codigoCorrelativo,
         modulo: moduloTicket,
-        titulo,
-        descripcion,
-        tipo: tipo || (isEmergenciaFinal ? 'INCIDENTE' : 'INCIDENTE'),
+        titulo: String(titulo).trim(),
+        descripcion: String(descripcion).trim(),
+        tipo: ticketTipo,
         prioridad,
         impacto: ticketImpact,
         urgencia: ticketUrgency,
@@ -496,13 +539,23 @@ export class TicketController {
     try {
       if (!req.user) return res.status(401).json({ success: false, message: 'No autenticado' });
 
-      const ticketId = parseInt(req.params.id, 10);
+      const ticketId = parsePositiveInt(req.params.id);
+      if (!ticketId) return res.status(400).json({ success: false, message: 'ID de ticket inválido' });
       const { estado, solucionDetalle, comentario, materialesUsados, materialesSobrantes } = req.body;
 
       const ticket = await TicketModel.findById(ticketId);
       if (!ticket) return res.status(404).json({ success: false, message: 'Ticket no encontrado' });
 
-      // Validar estados permitidos: ITIL + Estados de Servicios Generales
+      const accessError = assertTicketAccess(req.user, ticket);
+      if (accessError) {
+        return res.status(403).json({ success: false, message: accessError });
+      }
+
+      if (getUserRoles(req.user).every((r) => r === 'SOLICITANTE')) {
+        return res.status(403).json({ success: false, message: 'No tiene permisos para cambiar el estado de este ticket' });
+      }
+
+      // Validar estados permitidos
       const estadoAnterior = ticket.estado;
       const nuevoEstado: TicketStatus = estado;
 
@@ -521,16 +574,21 @@ export class TicketController {
         return res.status(400).json({ success: false, message: `Estado inválido. Estados permitidos: ${validStates.join(', ')}` });
       }
 
-      // REGLA: Solo el técnico especialista asignado puede cerrar su propio ticket. Mesa de Ayuda NO.
+      // REGLA: Solo el técnico especialista asignado (o Admin/Supervisor) puede cerrar su propio ticket. Mesa de Ayuda NO.
       if (nuevoEstado === 'RESUELTO') {
-        if (['MESA_AYUDA', 'MESA_AYUDA_SG'].includes(req.user.rol)) {
+        const isMesaOnly =
+          hasAnyRole(req.user, ['MESA_AYUDA', 'MESA_AYUDA_SG']) &&
+          !hasAnyRole(req.user, ['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG']);
+        if (isMesaOnly) {
           return res.status(403).json({
             success: false,
             message: 'Solo el técnico especialista asignado puede resolver y cerrar su ticket. Mesa de Ayuda no tiene permisos para concluir la atención técnica.',
           });
         }
 
-        if (['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG'].includes(req.user.rol)) {
+        const isTech = hasAnyRole(req.user, ['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG']) &&
+          !hasAnyRole(req.user, ['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG']);
+        if (isTech) {
           const userId = req.user.id;
           const isAssigned = ticket.tecnico_id === userId || (ticket.tecnicos_asignados && ticket.tecnicos_asignados.some((a) => a.id === userId));
           if (!isAssigned) {
@@ -645,27 +703,27 @@ export class TicketController {
       if (!req.user) return res.status(401).json({ success: false, message: 'No autenticado' });
 
       // Solo Mesa de Ayuda (OTIC y Serv. Generales), Supervisor y Admin pueden asignar
-      if (!['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG'].includes(req.user.rol)) {
+      if (!hasAnyRole(req.user, ['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG'])) {
         return res.status(403).json({ success: false, message: 'Solo el personal de Mesa de Ayuda, Supervisor o Administrador puede asignar tickets' });
       }
 
-      const ticketId = parseInt(req.params.id, 10);
+      const ticketId = parsePositiveInt(req.params.id);
+      if (!ticketId) return res.status(400).json({ success: false, message: 'ID de ticket inválido' });
       const { tecnicoId, complejidad, tecnicosAdicionalesIds } = req.body;
+      const parsedTecnicoId = parsePositiveInt(tecnicoId);
 
-      if (!tecnicoId) return res.status(400).json({ success: false, message: 'Se requiere seleccionar el técnico especialista' });
+      if (!parsedTecnicoId) return res.status(400).json({ success: false, message: 'Se requiere seleccionar un técnico especialista válido' });
 
       const ticket = await TicketModel.findById(ticketId);
       if (!ticket) return res.status(404).json({ success: false, message: 'Ticket no encontrado' });
 
-      // Validación por área para Mesa de Ayuda
-      if (req.user.rol === 'MESA_AYUDA' && ticket.modulo !== 'OTIC') {
-        return res.status(403).json({ success: false, message: 'No tiene permisos para asignar requerimientos de Servicios Generales' });
-      }
-      if (req.user.rol === 'MESA_AYUDA_SG' && ticket.modulo !== 'SERVICIOS_GENERALES') {
-        return res.status(403).json({ success: false, message: 'No tiene permisos para asignar requerimientos de OTIC' });
+      const accessError = assertTicketAccess(req.user, ticket);
+      if (accessError) {
+        return res.status(403).json({ success: false, message: accessError });
       }
 
-      const comp: TicketComplejidad = complejidad || 'BAJA';
+      const allowedComplexities: TicketComplejidad[] = ['BAJA', 'MEDIA', 'ALTA', 'COMPLEJA'];
+      const comp: TicketComplejidad = allowedComplexities.includes(complejidad) ? complejidad : 'BAJA';
 
       // REGLA: Designación múltiple solo para Mesa de Ayuda OTIC cuando la complejidad es COMPLEJA
       let parsedAdicionales: number[] = [];
@@ -780,11 +838,12 @@ export class TicketController {
       if (!req.user) return res.status(401).json({ success: false, message: 'No autenticado' });
 
       // Solo Mesa de Ayuda (OTIC y Serv. Generales), Supervisor y Admin pueden observar
-      if (!['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG'].includes(req.user.rol)) {
+      if (!hasAnyRole(req.user, ['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG'])) {
         return res.status(403).json({ success: false, message: 'Solo el personal de Mesa de Ayuda o Supervisor puede observar requerimientos' });
       }
 
-      const ticketId = parseInt(req.params.id, 10);
+      const ticketId = parsePositiveInt(req.params.id);
+      if (!ticketId) return res.status(400).json({ success: false, message: 'ID de ticket inválido' });
       const { justificacion } = req.body;
 
       if (!justificacion || !justificacion.trim()) {
@@ -793,6 +852,11 @@ export class TicketController {
 
       const ticket = await TicketModel.findById(ticketId);
       if (!ticket) return res.status(404).json({ success: false, message: 'Ticket no encontrado' });
+
+      const accessError = assertTicketAccess(req.user, ticket);
+      if (accessError) {
+        return res.status(403).json({ success: false, message: accessError });
+      }
 
       // Cambiar estado a OBSERVADO
       await TicketModel.updateTicketStatus(ticketId, 'OBSERVADO');
@@ -888,19 +952,26 @@ export class TicketController {
     try {
       if (!req.user) return res.status(401).json({ success: false, message: 'No autenticado' });
 
-      if (!['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG'].includes(req.user.rol)) {
+      if (!hasAnyRole(req.user, ['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG'])) {
         return res.status(403).json({ success: false, message: 'No tiene permisos para derivar tickets' });
       }
 
-      const ticketId = parseInt(req.params.id, 10);
+      const ticketId = parsePositiveInt(req.params.id);
+      if (!ticketId) return res.status(400).json({ success: false, message: 'ID de ticket inválido' });
       const { nuevoTecnicoId, nuevaCategoriaId, nuevaComplejidad, motivo, nuevosTecnicosAdicionalesIds } = req.body;
+      const parsedNuevoTecId = parsePositiveInt(nuevoTecnicoId);
 
-      if (!nuevoTecnicoId) {
-        return res.status(400).json({ success: false, message: 'Debe indicar el nuevo técnico de destino' });
+      if (!parsedNuevoTecId) {
+        return res.status(400).json({ success: false, message: 'Debe indicar un técnico de destino válido' });
       }
 
       const ticket = await TicketModel.findById(ticketId);
       if (!ticket) return res.status(404).json({ success: false, message: 'Ticket no encontrado' });
+
+      const accessError = assertTicketAccess(req.user, ticket);
+      if (accessError) {
+        return res.status(403).json({ success: false, message: accessError });
+      }
 
       await TicketModel.deriveTicket(
         ticketId,
@@ -974,20 +1045,35 @@ export class TicketController {
     try {
       if (!req.user) return res.status(401).json({ success: false, message: 'No autenticado' });
 
-      const ticketId = parseInt(req.params.id, 10);
+      const ticketId = parsePositiveInt(req.params.id);
+      if (!ticketId) return res.status(400).json({ success: false, message: 'ID de ticket inválido' });
       const { motivo } = req.body;
 
       const ticket = await TicketModel.findById(ticketId);
       if (!ticket) return res.status(404).json({ success: false, message: 'Ticket no encontrado' });
 
-      // Regla ITIL 5 días para cierre definitivo sin reapertura
+      const accessError = assertTicketAccess(req.user, ticket);
+      if (accessError) {
+        return res.status(403).json({ success: false, message: accessError });
+      }
+
+      if (ticket.estado !== 'RESUELTO') {
+        return res.status(400).json({ success: false, message: 'Solo se pueden reabrir tickets que se encuentren en estado RESUELTO' });
+      }
+
+      const isSolicitanteOnly = getUserRoles(req.user).every((r) => r === 'SOLICITANTE');
+      if (isSolicitanteOnly && ticket.solicitante_id !== req.user.id) {
+        return res.status(403).json({ success: false, message: 'Solo el solicitante titular puede reabrir su ticket' });
+      }
+
+      // Regla de 5 días para cierre definitivo sin reapertura
       if (ticket.fecha_resolucion) {
         const diffMs = Date.now() - new Date(ticket.fecha_resolucion).getTime();
         const diffDays = diffMs / (1000 * 60 * 60 * 24);
-        if (diffDays > 5 && req.user.rol === 'SOLICITANTE') {
+        if (diffDays > 5 && isSolicitanteOnly) {
           return res.status(400).json({
             success: false,
-            message: 'Han transcurrido más de 5 días desde la resolución del ticket. Según la norma ITIL, el ticket se encuentra cerrado definitivamente y no puede ser reabierto. Por favor genere una nueva solicitud.',
+            message: 'Han transcurrido más de 5 días desde la resolución del ticket. Según la política institucional, el ticket se encuentra cerrado definitivamente y no puede ser reabierto. Por favor genere una nueva solicitud.',
           });
         }
       }
@@ -1035,22 +1121,32 @@ export class TicketController {
     try {
       if (!req.user) return res.status(401).json({ success: false, message: 'No autenticado' });
 
-      const ticketId = parseInt(req.params.id, 10);
+      const ticketId = parsePositiveInt(req.params.id);
+      if (!ticketId) return res.status(400).json({ success: false, message: 'ID de ticket inválido' });
       const { puntuacion, comentario } = req.body;
+      const parsedPuntuacion = Number(puntuacion);
 
-      if (!puntuacion || puntuacion < 1 || puntuacion > 5) {
-        return res.status(400).json({ success: false, message: 'La calificación debe ser de 1 a 5 estrellas' });
+      if (!Number.isInteger(parsedPuntuacion) || parsedPuntuacion < 1 || parsedPuntuacion > 5) {
+        return res.status(400).json({ success: false, message: 'La calificación debe ser un entero entre 1 y 5 estrellas' });
       }
 
       const ticket = await TicketModel.findById(ticketId);
       if (!ticket) return res.status(404).json({ success: false, message: 'Ticket no encontrado' });
 
+      const isSolicitanteOnly = getUserRoles(req.user).every((r) => r === 'SOLICITANTE');
+      if (isSolicitanteOnly && ticket.solicitante_id !== req.user.id) {
+        return res.status(403).json({ success: false, message: 'Solo el solicitante titular puede calificar este ticket' });
+      }
+      if (ticket.estado !== 'RESUELTO') {
+        return res.status(400).json({ success: false, message: 'Solo se pueden calificar tickets resueltos' });
+      }
+
       await TicketModel.submitSatisfactionSurvey({
         ticketId,
         tecnicoId: ticket.tecnico_id || undefined,
         solicitanteId: req.user.id,
-        puntuacion: parseInt(puntuacion, 10),
-        comentario: comentario || undefined,
+        puntuacion: parsedPuntuacion,
+        comentario: comentario ? String(comentario).trim().slice(0, 2000) : undefined,
       });
 
       await TicketModel.logAudit({
@@ -1076,17 +1172,24 @@ export class TicketController {
     try {
       if (!req.user) return res.status(401).json({ success: false, message: 'No autenticado' });
 
-      const ticketId = parseInt(req.params.id, 10);
+      const ticketId = parsePositiveInt(req.params.id);
+      if (!ticketId) return res.status(400).json({ success: false, message: 'ID de ticket inválido' });
       const { mensaje, esNotaInterna } = req.body;
 
-      if (!mensaje || !mensaje.trim()) {
+      if (!mensaje || !String(mensaje).trim()) {
         return res.status(400).json({ success: false, message: 'El mensaje no puede estar vacío' });
       }
 
       const ticket = await TicketModel.findById(ticketId);
       if (!ticket) return res.status(404).json({ success: false, message: 'Ticket no encontrado' });
 
-      const esInterna = req.user.rol === 'SOLICITANTE'
+      const accessError = assertTicketAccess(req.user, ticket);
+      if (accessError) {
+        return res.status(403).json({ success: false, message: accessError });
+      }
+
+      const isSolicitanteOnly = getUserRoles(req.user).every((r) => r === 'SOLICITANTE');
+      const esInterna = isSolicitanteOnly
         ? false
         : (esNotaInterna === true || esNotaInterna === 'true' || esNotaInterna === 1 || esNotaInterna === '1');
 
@@ -1154,9 +1257,15 @@ export class TicketController {
     try {
       if (!req.user) return res.status(401).json({ success: false, message: 'No autenticado' });
 
-      const ticketId = parseInt(req.params.id, 10);
+      const ticketId = parsePositiveInt(req.params.id);
+      if (!ticketId) return res.status(400).json({ success: false, message: 'ID de ticket inválido' });
       const ticket = await TicketModel.findById(ticketId);
       if (!ticket) return res.status(404).json({ success: false, message: 'Ticket no encontrado' });
+
+      const accessError = assertTicketAccess(req.user, ticket);
+      if (accessError) {
+        return res.status(403).json({ success: false, message: accessError });
+      }
 
       let rawFiles: Express.Multer.File[] = [];
       if (req.files && Array.isArray(req.files)) {
@@ -1240,7 +1349,15 @@ export class TicketController {
       const { pin, action, ticketIds, modulo } = req.body;
       const MASTER_PIN = process.env.ADMIN_PURGE_PIN || '1308';
 
-      if (!pin || String(pin).trim() !== String(MASTER_PIN).trim()) {
+      const providedBuf = Buffer.from(String(pin || '').trim(), 'utf8');
+      const expectedBuf = Buffer.from(String(MASTER_PIN).trim(), 'utf8');
+      const isPinValid =
+        providedBuf.length > 0 &&
+        providedBuf.length === expectedBuf.length &&
+        crypto.timingSafeEqual(providedBuf, expectedBuf);
+
+      if (!isPinValid) {
+        console.warn(`[SECURITY] Intento fallido de PIN en purgeTickets por ${req.user.email} (ID: ${req.user.id}) desde IP ${req.ip}`);
         return res.status(400).json({
           success: false,
           message: 'Clave maestra / PIN de seguridad incorrecto. Operación de depuración rechazada.',
@@ -1299,24 +1416,41 @@ export class TicketController {
 
       const { ticketPrincipalId, ticketSecundariosIds, motivo } = req.body;
 
-      if (!ticketPrincipalId || !Array.isArray(ticketSecundariosIds) || ticketSecundariosIds.length === 0) {
+      const principalId = parsePositiveInt(ticketPrincipalId);
+      if (!principalId || !Array.isArray(ticketSecundariosIds) || ticketSecundariosIds.length === 0) {
         return res.status(400).json({
           success: false,
           message: 'Debe seleccionar un ticket principal y al menos un ticket secundario para unificar.',
         });
       }
 
-      if (!motivo || !motivo.trim()) {
+      if (!motivo || !String(motivo).trim()) {
         return res.status(400).json({
           success: false,
           message: 'Debe ingresar una justificación o motivo para la fusión y anidación de tickets.',
         });
       }
 
+      const principalTicket = await TicketModel.findById(principalId);
+      if (!principalTicket) {
+        return res.status(404).json({ success: false, message: 'Ticket principal no encontrado' });
+      }
+      const accessErr = assertTicketAccess(req.user, principalTicket);
+      if (accessErr) {
+        return res.status(403).json({ success: false, message: accessErr });
+      }
+
+      const cleanSecIds = ticketSecundariosIds
+        .map((id: any) => parsePositiveInt(id))
+        .filter((id: number | null): id is number => id !== null);
+      if (cleanSecIds.length === 0) {
+        return res.status(400).json({ success: false, message: 'IDs de tickets secundarios inválidos' });
+      }
+
       const result = await TicketModel.mergeTickets({
-        ticketPrincipalId: parseInt(ticketPrincipalId, 10),
-        ticketSecundariosIds: ticketSecundariosIds.map((id: any) => parseInt(id, 10)),
-        motivo: motivo.trim(),
+        ticketPrincipalId: principalId,
+        ticketSecundariosIds: cleanSecIds,
+        motivo: String(motivo).trim(),
         usuarioId: req.user.id,
         usuarioNombre: `${req.user.nombres} ${req.user.apellidos}`.trim(),
         usuarioRol: req.user.rol,
@@ -1329,9 +1463,9 @@ export class TicketController {
       });
     } catch (error: any) {
       console.error('[mergeTickets Error]:', error);
-      return res.status(500).json({
+      return res.status(400).json({
         success: false,
-        message: error.message || 'Error al fusionar tickets',
+        message: 'No se pudo completar la fusión de los tickets seleccionados',
       });
     }
   }
@@ -1342,10 +1476,18 @@ export class TicketController {
         return res.status(401).json({ success: false, message: 'Usuario no autenticado' });
       }
 
-      const { id } = req.params;
-      const ticketId = parseInt(id, 10);
-      if (isNaN(ticketId)) {
+      const ticketId = parsePositiveInt(req.params.id);
+      if (!ticketId) {
         return res.status(400).json({ success: false, message: 'ID de ticket inválido' });
+      }
+
+      const ticket = await TicketModel.findById(ticketId);
+      if (!ticket) {
+        return res.status(404).json({ success: false, message: 'Ticket no encontrado' });
+      }
+      const accessErr = assertTicketAccess(req.user, ticket);
+      if (accessErr) {
+        return res.status(403).json({ success: false, message: accessErr });
       }
 
       await TicketModel.unmergeTicket({
@@ -1360,9 +1502,9 @@ export class TicketController {
       });
     } catch (error: any) {
       console.error('[unmergeTicket Error]:', error);
-      return res.status(500).json({
+      return res.status(400).json({
         success: false,
-        message: error.message || 'Error al desanidar ticket',
+        message: 'No se pudo desanidar el ticket solicitado',
       });
     }
   }

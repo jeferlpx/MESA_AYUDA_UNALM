@@ -1,10 +1,11 @@
-import express from 'express';
+import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import path from 'path';
 import { env } from './config/env';
 import { checkDatabaseConnection } from './config/db';
 import { errorHandler } from './middlewares/error.middleware';
+import { apiRateLimiter, sanitizeInputMiddleware } from './middlewares/security.middleware';
 
 import authRoutes from './routes/auth.routes';
 import userRoutes from './routes/user.routes';
@@ -13,13 +14,30 @@ import ticketRoutes from './routes/ticket.routes';
 import adminRoutes from './routes/admin.routes';
 import inspectionRoutes from './routes/inspection.routes';
 import materialRoutes from './routes/material.routes';
+import dependenciaRoutes from './routes/dependencia.routes';
 
 const app = express();
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
 
 // Middlewares de seguridad y parsing
 app.use(helmet({
-  contentSecurityPolicy: false,
-  crossOriginResourcePolicy: { policy: "cross-origin" },
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'"],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+      imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+      connectSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'self'"],
+    },
+  },
+  crossOriginResourcePolicy: { policy: 'same-origin' },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
 }));
 
 app.use(cors({
@@ -27,30 +45,54 @@ app.use(cors({
   credentials: true,
 }));
 
-app.use(express.json({ limit: '35mb' }));
-app.use(express.urlencoded({ extended: true, limit: '35mb' }));
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+app.use(sanitizeInputMiddleware);
+
+// Bloquear ejecución de archivos activos o SVG en rutas de uploads y forzar sandbox/descarga segura
+const safeUploadStaticGuard = (req: Request, res: Response, next: NextFunction) => {
+  const reqPath = req.path.toLowerCase();
+  if (/\.(svg|html|htm|xhtml|js|mjs|php|sh|exe|bat|cmd|xml)$/i.test(reqPath)) {
+    return res.status(403).json({
+      success: false,
+      message: 'Acceso denegado a este tipo de archivo por política de seguridad.',
+    });
+  }
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  if (!/\.(jpg|jpeg|jfif|png|webp|gif)$/i.test(reqPath)) {
+    res.setHeader('Content-Disposition', 'attachment');
+  }
+  next();
+};
+
+const staticUploadOptions = {
+  dotfiles: 'deny' as const,
+  index: false,
+};
 
 // Servir estáticamente archivos adjuntos subidos
-app.use('/uploads', express.static(env.UPLOAD_DIR));
-app.use('/app/uploads', express.static(env.UPLOAD_DIR));
-app.use('/pruebas1/david/mesa_ayuda/uploads', express.static(env.UPLOAD_DIR));
+app.use('/uploads', safeUploadStaticGuard, express.static(env.UPLOAD_DIR, staticUploadOptions));
+app.use('/app/uploads', safeUploadStaticGuard, express.static(env.UPLOAD_DIR, staticUploadOptions));
+app.use('/pruebas1/david/mesa_ayuda/uploads', safeUploadStaticGuard, express.static(env.UPLOAD_DIR, staticUploadOptions));
 
 // Servir estáticamente manuales y video tutoriales
 const manualDir = path.join(__dirname, '../../manual');
-app.use('/manual', express.static(manualDir));
-app.use('/pruebas1/david/mesa_ayuda/manual', express.static(manualDir));
+app.use('/manual', express.static(manualDir, { dotfiles: 'deny' }));
+app.use('/pruebas1/david/mesa_ayuda/manual', express.static(manualDir, { dotfiles: 'deny' }));
 
 // Endpoint de Health check
 app.get('/health', (_req, res) => {
   res.json({
     status: 'UP',
-    system: 'Mesa de Ayuda OTIC UNALM (ITIL v4 Ready)',
+    system: 'Mesa de Ayuda OTIC UNALM',
     timestamp: new Date().toISOString(),
   });
 });
 
 // Rutas de API REST (Soporta /api y la ruta de subdirectorio /pruebas1/david/mesa_ayuda/api)
 const mountRoutes = (prefix: string) => {
+  app.use(prefix, apiRateLimiter);
   app.use(`${prefix}/auth`, authRoutes);
   app.use(`${prefix}/users`, userRoutes);
   app.use(`${prefix}/catalog`, catalogRoutes);
@@ -58,6 +100,7 @@ const mountRoutes = (prefix: string) => {
   app.use(`${prefix}/admin`, adminRoutes);
   app.use(`${prefix}/inspections`, inspectionRoutes);
   app.use(`${prefix}/materials`, materialRoutes);
+  app.use(`${prefix}/dependencias`, dependenciaRoutes);
 };
 
 mountRoutes(env.API_PREFIX); // /api
@@ -76,7 +119,7 @@ const PORT = parseInt(env.PORT, 10);
 
 app.listen(PORT, async () => {
   console.log(`=============================================================`);
-  console.log(` MESA DE AYUDA IN-HOUSE OTIC UNALM (ITIL v4)`);
+  console.log(` MESA DE AYUDA IN-HOUSE OTIC UNALM`);
   console.log(` Servidor ejecutándose en el puerto: ${PORT}`);
   console.log(` Rango API Prefix: ${env.API_PREFIX}`);
   console.log(` Directiva Uploads: ${env.UPLOAD_DIR}`);

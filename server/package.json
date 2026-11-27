@@ -1,7 +1,7 @@
 {
   "name": "mesa-ayuda-otic-backend",
-  "version": "2.6.0",
-  "description": "Backend API para Mesa de Ayuda OTIC UNALM (ITIL v4 Ready)",
+  "version": "2.7.0",
+  "description": "Backend API para Mesa de Ayuda OTIC UNALM",
   "main": "dist/app.js",
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/app.ts",
@@ -10,7 +10,7 @@
   },
   "keywords": [
     "helpdesk",
-    "itil",
+    "service-desk",
     "unalm",
     "express",
     "typescript",

@@ -82,8 +82,25 @@ export class LdapService {
       sAMAccountName = sAMAccountName.split('\\')[1];
     }
 
+    // Escapado estricto RFC 4515 para prevenir LDAP Injection en filtros de búsqueda
+    const escapeLdapFilter = (val: string): string =>
+      val.replace(/[\0*()\\]/g, (ch) => {
+        const code = ch.charCodeAt(0).toString(16).padStart(2, '0');
+        return `\\${code}`;
+      });
+
+    if (!sAMAccountName || sAMAccountName.length > 100 || /[\0\r\n]/.test(sAMAccountName)) {
+      return {
+        success: false,
+        message: 'Formato de usuario institucional inválido.',
+      };
+    }
+
     const domain = env.LDAP_DOMAIN || 'lamolina.edu.pe';
     const userPrincipalName = `${sAMAccountName}@${domain}`;
+    const safeSAM = escapeLdapFilter(sAMAccountName);
+    const safeUPN = escapeLdapFilter(userPrincipalName);
+    const safeRawMail = escapeLdapFilter(rawUsername.trim());
 
     // Determinar URL de conexión: Si es ldap://389 o ldaps://636
     const urlsToTry = [env.LDAP_URL];
@@ -146,8 +163,8 @@ export class LdapService {
             };
           }
 
-          // Búsqueda del usuario en el árbol LDAP
-          const searchFilter = `(&(objectCategory=person)(objectClass=user)(|(sAMAccountName=${sAMAccountName})(userPrincipalName=${userPrincipalName})(mail=${rawUsername.trim()})))`;
+          // Búsqueda del usuario en el árbol LDAP (usando valores escapados RFC 4515)
+          const searchFilter = `(&(objectCategory=person)(objectClass=user)(|(sAMAccountName=${safeSAM})(userPrincipalName=${safeUPN})(mail=${safeRawMail})))`;
           
           let searchResult;
           try {

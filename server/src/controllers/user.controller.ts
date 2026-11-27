@@ -2,6 +2,7 @@ import { Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { UserModel } from '../models/user.model';
 import { validateUnalmEmail, AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { isSafeAvatarPath, parsePositiveInt } from '../middlewares/security.middleware';
 import { validatePeruvianPhone } from '../utils/phoneValidator';
 
 export class UserController {
@@ -86,6 +87,7 @@ export class UserController {
           telefono: user.telefono,
           anexo: user.anexo,
           fotoPerfil: user.foto_perfil,
+          temaPreferido: user.tema_preferido === 'dark' ? 'dark' : 'light',
           debeCambiarPassword: Boolean(user.debe_cambiar_password),
           correoPendiente: Boolean(user.correo_pendiente),
           promedioCalificacion: user.promedio_calificacion ?? 5.0,
@@ -139,6 +141,7 @@ export class UserController {
         telefono: updatedUser.telefono,
         anexo: updatedUser.anexo,
         fotoPerfil: updatedUser.foto_perfil,
+        temaPreferido: updatedUser.tema_preferido === 'dark' ? 'dark' : 'light',
         promedioCalificacion: updatedUser.promedio_calificacion ?? 5.0,
         totalCalificaciones: updatedUser.total_calificaciones ?? 0,
         totalResueltos: updatedUser.total_resueltos ?? 0,
@@ -166,15 +169,19 @@ export class UserController {
 
       if (req.file) {
         fotoUrl = `uploads/${req.file.filename}`;
-      } else if (req.body.fotoPerfil) {
-        fotoUrl = req.body.fotoPerfil;
+      } else if (req.body.fotoPerfil !== undefined) {
+        const candidate = String(req.body.fotoPerfil || '').trim();
+        if (candidate && !isSafeAvatarPath(candidate)) {
+          return res.status(400).json({ success: false, message: 'Ruta de imagen de perfil no permitida' });
+        }
+        fotoUrl = candidate;
       }
 
-      if (!fotoUrl) {
-        return res.status(400).json({ success: false, message: 'No se envió ninguna imagen o URL' });
+      if (fotoUrl === undefined) {
+        return res.status(400).json({ success: false, message: 'No se envió ninguna imagen válida' });
       }
 
-      await UserModel.updateProfilePhoto(req.user.id, fotoUrl);
+      await UserModel.updateProfilePhoto(req.user.id, fotoUrl || null);
 
       return res.json({
         success: true,
@@ -183,6 +190,26 @@ export class UserController {
       });
     } catch (error) {
       return res.status(500).json({ success: false, message: 'Error al actualizar foto de perfil' });
+    }
+  }
+
+  static async updateThemePreference(req: AuthenticatedRequest, res: Response) {
+    try {
+      if (!req.user) {
+        return res.status(401).json({ success: false, message: 'No autenticado' });
+      }
+      const theme = req.body?.theme === 'dark' ? 'dark' : req.body?.theme === 'light' ? 'light' : null;
+      if (!theme) {
+        return res.status(400).json({ success: false, message: 'Tema inválido. Use "light" o "dark".' });
+      }
+      await UserModel.updateThemePreference(req.user.id, theme);
+      return res.json({
+        success: true,
+        message: 'Preferencia de tema guardada',
+        data: { temaPreferido: theme },
+      });
+    } catch (error) {
+      return res.status(500).json({ success: false, message: 'Error al guardar preferencia de tema' });
     }
   }
 
@@ -426,7 +453,11 @@ export class UserController {
       if (req.file) {
         fotoUrl = `uploads/${req.file.filename}`;
       } else if (req.body.fotoPerfil !== undefined) {
-        fotoUrl = req.body.fotoPerfil || null;
+        const candidate = String(req.body.fotoPerfil || '').trim();
+        if (candidate && !isSafeAvatarPath(candidate)) {
+          return res.status(400).json({ success: false, message: 'Ruta de imagen de perfil no permitida' });
+        }
+        fotoUrl = candidate || null;
       }
 
       await UserModel.updateProfilePhoto(id, fotoUrl);
@@ -443,7 +474,10 @@ export class UserController {
 
   static async getTechnicianHistory(req: AuthenticatedRequest, res: Response) {
     try {
-      const id = parseInt(req.params.id, 10);
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        return res.status(400).json({ success: false, message: 'ID de especialista inválido' });
+      }
       const data = await UserModel.getTechnicianHistory(id);
       if (!data) {
         return res.status(404).json({ success: false, message: 'Especialista no encontrado' });
@@ -473,7 +507,7 @@ export class UserController {
       });
     } catch (error: any) {
       console.error('[syncLdapUsers error]:', error);
-      return res.status(500).json({ success: false, message: error.message || 'Error al sincronizar con Directorio Activo' });
+      return res.status(500).json({ success: false, message: 'Error al sincronizar con Directorio Activo' });
     }
   }
 }

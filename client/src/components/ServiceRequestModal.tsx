@@ -263,7 +263,7 @@ export const ServiceRequestModal: React.FC<ServiceRequestModalProps> = ({
           {/* Pie de página institucional */}
           <div className="pt-8 text-center text-[9px] text-slate-400 flex items-center justify-between border-t border-slate-200">
             <span>Universidad Nacional Agraria La Molina • Sistema Mesa de Ayuda SG</span>
-            <span>Documento de Gestión Interna • ROF UNALM</span>
+            <span>Documento de Gestión Interna • UNALM</span>
           </div>
 
         </div>

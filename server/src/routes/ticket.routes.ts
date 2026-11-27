@@ -1,11 +1,14 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { TicketController } from '../controllers/ticket.controller';
 import { authenticateJWT, authorizeRoles } from '../middlewares/auth.middleware';
-import { uploadMiddleware } from '../middlewares/upload.middleware';
+import { uploadMiddleware, validateUploadedFilesMiddleware } from '../middlewares/upload.middleware';
+import { pinRateLimiter } from '../middlewares/security.middleware';
 
 const router = Router();
 
 router.use(authenticateJWT);
+
+const validateFiles = validateUploadedFilesMiddleware();
 
 const handleFlexibleUpload = (req: Request, res: Response, next: NextFunction) => {
   uploadMiddleware.any()(req, res, (err: any) => {
@@ -15,19 +18,19 @@ const handleFlexibleUpload = (req: Request, res: Response, next: NextFunction) =
     if (req.files && Array.isArray(req.files) && req.files.length > 0) {
       req.file = req.files[0];
     }
-    next();
+    validateFiles(req, res, next);
   });
 };
 
 router.get('/', TicketController.listTickets);
 router.get('/equipment/summary', TicketController.getEquipmentSummary);
 router.get('/inventory/:inventoryNumber', TicketController.getEquipmentHistory);
-router.post('/purge', authorizeRoles('ADMIN'), TicketController.purgeTickets);
+router.post('/purge', authorizeRoles('ADMIN'), pinRateLimiter, TicketController.purgeTickets);
 router.post('/merge', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG'), TicketController.mergeTickets);
 router.post('/:id/unmerge', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG'), TicketController.unmergeTicket);
 router.get('/:id', TicketController.getTicketDetail);
 router.post('/', handleFlexibleUpload, TicketController.createTicket);
-router.put('/:id/status', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'SOLICITANTE'), handleFlexibleUpload, TicketController.changeStatus);
+router.put('/:id/status', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG'), handleFlexibleUpload, TicketController.changeStatus);
 router.put('/:id/assign', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG'), TicketController.assignTicket);
 router.put('/:id/observe', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG'), handleFlexibleUpload, TicketController.observeTicket);
 router.put('/:id/derive', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG'), TicketController.deriveTicket);

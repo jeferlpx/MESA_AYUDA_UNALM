@@ -4,6 +4,7 @@ import { RowDataPacket } from 'mysql2';
 import { TicketModel } from '../models/ticket.model';
 import { ConfigModel } from '../models/config.model';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { parsePositiveInt } from '../middlewares/security.middleware';
 
 export class AdminController {
   static async getDashboard(req: AuthenticatedRequest, res: Response) {
@@ -53,11 +54,11 @@ export class AdminController {
   static async updateConfig(req: AuthenticatedRequest, res: Response) {
     try {
       const { clave, valor, descripcion } = req.body;
-      if (!clave || valor === undefined) {
-        return res.status(400).json({ success: false, message: 'Clave y valor requeridos' });
+      if (!clave || valor === undefined || !/^[a-z0-9_]{1,64}$/i.test(String(clave).trim())) {
+        return res.status(400).json({ success: false, message: 'Clave de configuración inválida o valor faltante' });
       }
 
-      await ConfigModel.set(clave, String(valor), descripcion);
+      await ConfigModel.set(String(clave).trim(), String(valor), descripcion);
 
       return res.json({
         success: true,
@@ -100,7 +101,10 @@ export class AdminController {
 
   static async updateADRequestStatus(req: AuthenticatedRequest, res: Response) {
     try {
-      const { id } = req.params;
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        return res.status(400).json({ success: false, message: 'ID de solicitud inválido' });
+      }
       const { estado, observacion } = req.body;
       const adminName = req.user
         ? `${req.user.nombres} ${req.user.apellidos}`.trim()

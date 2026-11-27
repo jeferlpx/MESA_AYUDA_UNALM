@@ -126,6 +126,8 @@ export const api = {
     apiFetch('/users/profile'),
   updateUserProfile: (data: { telefono?: string; anexo?: string; facultadDependencia?: string; ubicacionReferencia?: string }) =>
     apiFetch('/users/profile', { method: 'PUT', body: JSON.stringify(data) }),
+  updateThemePreference: (theme: 'light' | 'dark') =>
+    apiFetch('/users/profile/theme', { method: 'PUT', body: JSON.stringify({ theme }) }),
   updateProfilePhoto: (formData: FormData) =>
     apiFetch('/users/profile/photo', { method: 'POST', body: formData }),
 
@@ -368,5 +370,17 @@ export const api = {
     const query = new URLSearchParams(cleanParams).toString();
     return apiFetch(`/materials/movimientos${query ? `?${query}` : ''}`);
   },
+
+  // Facultades, Dependencias y Unidades Orgánicas UNALM
+  getDependencias: () =>
+    apiFetch('/dependencias'),
+  getAdminDependencias: () =>
+    apiFetch('/dependencias/admin'),
+  createDependencia: (data: { nombre: string; categoria: string; sigla?: string | null; activo?: boolean; orden?: number }) =>
+    apiFetch('/dependencias', { method: 'POST', body: JSON.stringify(data) }),
+  updateDependencia: (id: number, data: { nombre?: string; categoria?: string; sigla?: string | null; activo?: boolean; orden?: number }) =>
+    apiFetch(`/dependencias/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteDependencia: (id: number) =>
+    apiFetch(`/dependencias/${id}`, { method: 'DELETE' }),
 };
 

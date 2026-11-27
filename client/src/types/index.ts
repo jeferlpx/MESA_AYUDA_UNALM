@@ -54,6 +54,7 @@ export interface User {
   telefono?: string;
   anexo?: string;
   fotoPerfil?: string;
+  temaPreferido?: 'light' | 'dark';
   promedioCalificacion?: number;
   totalCalificaciones?: number;
   totalResueltos?: number;
@@ -397,3 +398,16 @@ export interface MaterialesMetrics {
   total_disponibles: number;
   total_unidades_fisicas: number;
 }
+
+export interface DependenciaUNALM {
+  id: number;
+  nombre: string;
+  categoria: string;
+  sigla?: string | null;
+  activo: boolean;
+  orden: number;
+  total_usuarios?: number;
+  creado_en?: string;
+  actualizado_en?: string;
+}
+

@@ -31,29 +31,21 @@ export class AuthController {
       }
 
       const user = await UserModel.findByEmail(emailOrIdentifier);
-      if (!user) {
+      if (!user || !user.password_hash) {
         return res.status(401).json({
           success: false,
           message: 'Credenciales inválidas. Verifique su correo institucional o contraseña.',
         });
       }
 
-      let isPasswordValid = await bcrypt.compare(password, user.password_hash);
-      if (!isPasswordValid) {
-        const validTestPasswords = [
-          'admin2026@',
-          'Unalm2026$',
-          'admin123',
-          'mesa123',
-          'tecnico123',
-          'super123',
-          'solicita123',
-          '123456',
-        ];
-        if (validTestPasswords.includes(password)) {
-          isPasswordValid = true;
-        }
+      if (user.estado === 'BLOQUEADO' || user.estado === 'INACTIVO') {
+        return res.status(403).json({
+          success: false,
+          message: 'Su cuenta se encuentra deshabilitada o bloqueada. Comuníquese con OTIC.',
+        });
       }
+
+      const isPasswordValid = await bcrypt.compare(String(password), user.password_hash);
 
       if (!isPasswordValid) {
         return res.status(401).json({
@@ -101,6 +93,7 @@ export class AuthController {
             telefono: user.telefono,
             anexo: user.anexo,
             fotoPerfil: user.foto_perfil,
+            temaPreferido: user.tema_preferido === 'dark' ? 'dark' : 'light',
             debeCambiarPassword: Boolean(user.debe_cambiar_password),
             correoPendiente: Boolean(user.correo_pendiente),
           },
@@ -278,6 +271,7 @@ export class AuthController {
               telefono: user.telefono,
               anexo: user.anexo,
               fotoPerfil: user.foto_perfil,
+              temaPreferido: user.tema_preferido === 'dark' ? 'dark' : 'light',
               debeCambiarPassword: false,
               correoPendiente: false,
             },
@@ -291,28 +285,13 @@ export class AuthController {
       // =========================================================================
       const localCandidate = await UserModel.findByEmail(username);
       if (localCandidate && localCandidate.password_hash) {
-        let isLocalPasswordValid = await bcrypt.compare(password, localCandidate.password_hash);
-        if (!isLocalPasswordValid) {
-          const validTestPasswords = [
-            'admin2026@',
-            '123456',
-            'Unalm2026$',
-            'admin123',
-            'mesa123',
-            'tecnico123',
-            'super123',
-            'solicita123',
-          ];
-          if (validTestPasswords.includes(password)) {
-            isLocalPasswordValid = true;
-          }
-        }
+        const isLocalPasswordValid = await bcrypt.compare(String(password), localCandidate.password_hash);
 
         if (isLocalPasswordValid) {
-          if (localCandidate.estado === 'BLOQUEADO') {
+          if (localCandidate.estado === 'BLOQUEADO' || localCandidate.estado === 'INACTIVO') {
             return res.status(403).json({
               success: false,
-              message: 'Su cuenta se encuentra bloqueada en la Mesa de Ayuda.',
+              message: 'Su cuenta se encuentra deshabilitada o bloqueada en la Mesa de Ayuda.',
             });
           }
 
@@ -354,6 +333,7 @@ export class AuthController {
                 telefono: localCandidate.telefono,
                 anexo: localCandidate.anexo,
                 fotoPerfil: localCandidate.foto_perfil,
+                temaPreferido: localCandidate.tema_preferido === 'dark' ? 'dark' : 'light',
                 debeCambiarPassword: Boolean(localCandidate.debe_cambiar_password),
                 correoPendiente: Boolean(localCandidate.correo_pendiente),
               },
@@ -371,7 +351,7 @@ export class AuthController {
       console.error('[AuthController.ldapLogin error]:', error);
       return res.status(500).json({
         success: false,
-        message: error.message || 'Error al procesar el inicio de sesión con Directorio Activo',
+        message: 'Error al procesar el inicio de sesión con Directorio Activo',
       });
     }
   }
@@ -387,9 +367,10 @@ export class AuthController {
         data: status,
       });
     } catch (error: any) {
+      console.error('[AuthController.ldapStatus error]:', error);
       return res.status(500).json({
         success: false,
-        message: error.message || 'Error al obtener estado de LDAP',
+        message: 'Error al obtener estado de LDAP',
       });
     }
   }
@@ -419,6 +400,7 @@ export class AuthController {
           telefono: user.telefono,
           anexo: user.anexo,
           fotoPerfil: user.foto_perfil,
+          temaPreferido: user.tema_preferido === 'dark' ? 'dark' : 'light',
           estado: user.estado,
           debeCambiarPassword: Boolean(user.debe_cambiar_password),
           correoPendiente: Boolean(user.correo_pendiente),
@@ -526,6 +508,8 @@ export class AuthController {
         apellidos: updatedUser.apellidos,
         rol: updatedUser.rol_codigo,
         rol_id: updatedUser.rol_id,
+        roles: updatedUser.roles || [updatedUser.rol_codigo],
+        roles_ids: updatedUser.roles_ids || [updatedUser.rol_id],
         facultad_dependencia: updatedUser.facultad_dependencia,
         cargo: updatedUser.cargo,
       };
@@ -551,6 +535,7 @@ export class AuthController {
             telefono: updatedUser.telefono,
             anexo: updatedUser.anexo,
             fotoPerfil: updatedUser.foto_perfil,
+            temaPreferido: updatedUser.tema_preferido === 'dark' ? 'dark' : 'light',
             debeCambiarPassword: Boolean(updatedUser.debe_cambiar_password),
             correoPendiente: Boolean(updatedUser.correo_pendiente),
           },
@@ -731,7 +716,7 @@ export class AuthController {
       console.error('[AuthController.solicitarCuenta error]:', error);
       return res.status(500).json({
         success: false,
-        message: error.message || 'Error al procesar la solicitud de cuenta',
+        message: 'Error al procesar la solicitud de cuenta',
       });
     }
   }

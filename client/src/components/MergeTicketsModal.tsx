@@ -106,14 +106,14 @@ export const MergeTicketsModal: React.FC<MergeTicketsModalProps> = ({
       maxWidth="3xl"
     >
       <form onSubmit={handleConfirmMerge} className="space-y-5">
-        {/* Banner Informativo ITIL v4 */}
+        {/* Banner Informativo */}
         <div className="p-3.5 sm:p-4 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/90 dark:border-indigo-800/80 flex items-start space-x-3">
           <div className="p-2 rounded-xl bg-indigo-600 text-white shrink-0 shadow-sm mt-0.5">
             <GitMerge className="w-5 h-5" />
           </div>
           <div className="text-xs text-indigo-950 dark:text-indigo-200 space-y-1">
             <p className="font-extrabold text-sm text-indigo-900 dark:text-indigo-100 flex items-center gap-1.5">
-              <span>Gestión de Tickets Duplicados / Redundantes (ITIL v4)</span>
+              <span>Gestión de Tickets Duplicados / Redundantes</span>
             </p>
             <p className="leading-relaxed">
               Seleccione cuál será el <strong className="underline">Ticket Principal (Maestro)</strong> que continuará la atención técnica y resolución. Los demás tickets se anidarán dentro de él, pasarán a estado <span className="font-bold">FUSIONADO</span> y no contarán como tickets abiertos pendientes en las colas.

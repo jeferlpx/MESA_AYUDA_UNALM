@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { api, getAssetUrl } from '../services/api';
 import { Ticket, TicketStatus, Technician, ServiceCategory, TicketComplejidad } from '../types';
-import { StatusBadge, PriorityBadge, UrgencyBadge, ComplexityBadge } from '../components/Badge';
+import { StatusBadge, PriorityBadge, ComplexityBadge } from '../components/Badge';
 import { Drawer } from '../components/Drawer';
 import { TechnicianProfileModal } from '../components/TechnicianProfileModal';
 import { ServiceRequestModal } from '../components/ServiceRequestModal';
@@ -147,7 +147,7 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
   const [sgWorkOrderTicket, setSgWorkOrderTicket] = useState<Ticket | null>(null);
 
   // Sorting state for ticket table
-  type SortField = 'codigo' | 'titulo' | 'categoria' | 'urgencia' | 'estado' | 'tecnico' | 'fecha' | null;
+  type SortField = 'codigo' | 'solicitante' | 'titulo' | 'categoria' | 'descripcion' | 'urgencia' | 'estado' | 'tecnico' | 'fecha' | null;
   const [sortField, setSortField] = useState<SortField>(null);
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
 
@@ -255,12 +255,21 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
         case 'codigo':
           comparison = a.codigo_correlativo.localeCompare(b.codigo_correlativo);
           break;
+        case 'solicitante': {
+          const textA = `${a.solicitante_nombre || ''} ${a.titulo || ''}`;
+          const textB = `${b.solicitante_nombre || ''} ${b.titulo || ''}`;
+          comparison = textA.localeCompare(textB);
+          break;
+        }
         case 'titulo': {
           const textA = `${a.titulo} ${a.solicitante_nombre || ''}`;
           const textB = `${b.titulo} ${b.solicitante_nombre || ''}`;
           comparison = textA.localeCompare(textB);
           break;
         }
+        case 'descripcion':
+          comparison = (a.descripcion || '').localeCompare(b.descripcion || '');
+          break;
         case 'categoria':
           comparison = (a.categoria_nombre || '').localeCompare(b.categoria_nombre || '');
           break;
@@ -445,7 +454,7 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
   };
 
   const columnCount = useMemo(() => {
-    let count = 6; // codigo, titulo, categoria, fecha, urgencia, acciones
+    let count = 5; // codigo, solicitante/servicio, descripcion, fecha, acciones
     if (canSelectTickets) count += 1; // checkbox seleccion
     if (activeQueueTab === 'ASIGNADO') count += 1; // dias/horas sin atender
     if (activeQueueTab !== 'REPORTADO') count += 1; // estado
@@ -851,11 +860,11 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-xs overflow-hidden">
         {/* Vista en Tabla para Computadoras / Pantallas Medianas y Grandes */}
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse min-w-[980px]">
+          <table className="w-full table-fixed text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-100/90 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold border-b border-slate-200 dark:border-slate-700 select-none">
+              <tr className="bg-slate-100/90 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold border-b border-slate-200 dark:border-slate-700 select-none text-[11px]">
                 {canSelectTickets && (
-                  <th className="py-3.5 px-3 w-[42px] text-center">
+                  <th className="py-3.5 px-2 w-[36px] text-center">
                     <input
                       type="checkbox"
                       checked={
@@ -878,7 +887,7 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                 )}
                 <th
                   onClick={() => handleSort('codigo')}
-                  className="py-3.5 px-4 w-[13%] cursor-pointer hover:bg-slate-200/60 transition-colors"
+                  className="py-3.5 px-2.5 w-[124px] cursor-pointer hover:bg-slate-200/60 transition-colors"
                   title="Ordenar por Código"
                 >
                   <div className="flex items-center space-x-1">
@@ -891,81 +900,69 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                   </div>
                 </th>
                 <th
-                  onClick={() => handleSort('titulo')}
-                  className="py-3.5 px-4 w-[28%] cursor-pointer hover:bg-slate-200/60 transition-colors"
-                  title="Ordenar por Título & Solicitante"
+                  onClick={() => handleSort('solicitante')}
+                  className={`py-3.5 px-2.5 cursor-pointer hover:bg-slate-200/60 transition-colors ${
+                    activeQueueTab === 'REPORTADO' ? 'w-[28%]' : activeQueueTab === 'ASIGNADO' ? 'w-[20%]' : 'w-[22%]'
+                  }`}
+                  title="Ordenar por Solicitante & Servicio"
                 >
                   <div className="flex items-center space-x-1">
-                    <span>TÍTULO & SOLICITANTE</span>
-                    {sortField === 'titulo' ? (
-                      sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-unalm-600" /> : <ArrowDown className="w-3.5 h-3.5 text-unalm-600" />
+                    <span className="truncate">SOLICITANTE & SERVICIO</span>
+                    {sortField === 'solicitante' ? (
+                      sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-unalm-600 shrink-0" /> : <ArrowDown className="w-3.5 h-3.5 text-unalm-600 shrink-0" />
                     ) : (
-                      <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 opacity-60" />
+                      <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 opacity-60 shrink-0" />
                     )}
                   </div>
                 </th>
                 <th
-                  onClick={() => handleSort('categoria')}
-                  className="py-3.5 px-4 w-[17%] cursor-pointer hover:bg-slate-200/60 transition-colors"
-                  title="Ordenar por Servicio / Área"
+                  onClick={() => handleSort('descripcion')}
+                  className="py-3.5 px-2.5 cursor-pointer hover:bg-slate-200/60 transition-colors"
+                  title="Ordenar por Descripción"
                 >
                   <div className="flex items-center space-x-1">
-                    <span>SERVICIO / ÁREA</span>
-                    {sortField === 'categoria' ? (
-                      sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-unalm-600" /> : <ArrowDown className="w-3.5 h-3.5 text-unalm-600" />
+                    <span>DESCRIPCIÓN</span>
+                    {sortField === 'descripcion' ? (
+                      sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-unalm-600 shrink-0" /> : <ArrowDown className="w-3.5 h-3.5 text-unalm-600 shrink-0" />
                     ) : (
-                      <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 opacity-60" />
+                      <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 opacity-60 shrink-0" />
                     )}
                   </div>
                 </th>
                 <th
                   onClick={() => handleSort('fecha')}
-                  className="py-3.5 px-4 w-[11%] cursor-pointer hover:bg-slate-200/60 transition-colors"
+                  className="py-3.5 px-2 w-[88px] cursor-pointer hover:bg-slate-200/60 transition-colors"
                   title="Ordenar por Fecha de Reporte"
                 >
                   <div className="flex items-center space-x-1">
                     <span>FECHA</span>
                     {sortField === 'fecha' ? (
-                      sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-unalm-600" /> : <ArrowDown className="w-3.5 h-3.5 text-unalm-600" />
+                      sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-unalm-600 shrink-0" /> : <ArrowDown className="w-3.5 h-3.5 text-unalm-600 shrink-0" />
                     ) : (
-                      <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 opacity-60" />
+                      <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 opacity-60 shrink-0" />
                     )}
                   </div>
                 </th>
                 {activeQueueTab === 'ASIGNADO' && (
-                  <th className="py-3.5 px-4 w-[14%] whitespace-nowrap select-none">
-                    <div className="flex items-center space-x-1 text-slate-700">
-                      <Clock className="w-3.5 h-3.5 text-amber-600" />
-                      <span>DÍAS / HORAS SIN ATENDER</span>
+                  <th className="py-3.5 px-2 w-[104px] whitespace-nowrap select-none">
+                    <div className="flex items-center space-x-1 text-slate-700 dark:text-slate-200">
+                      <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>SIN ATENDER</span>
                     </div>
                   </th>
                 )}
-                <th
-                  onClick={() => handleSort('urgencia')}
-                  className="py-3.5 px-4 w-[9%] cursor-pointer hover:bg-slate-200/60 transition-colors"
-                  title="Ordenar por Urgencia"
-                >
-                  <div className="flex items-center space-x-1">
-                    <span>URGENCIA</span>
-                    {sortField === 'urgencia' ? (
-                      sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-unalm-600" /> : <ArrowDown className="w-3.5 h-3.5 text-unalm-600" />
-                    ) : (
-                      <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 opacity-60" />
-                    )}
-                  </div>
-                </th>
                 {activeQueueTab !== 'REPORTADO' && (
                   <th
                     onClick={() => handleSort('estado')}
-                    className="py-3.5 px-4 w-[12%] cursor-pointer hover:bg-slate-200/60 transition-colors"
+                    className="py-3.5 px-2 w-[106px] cursor-pointer hover:bg-slate-200/60 transition-colors"
                     title="Ordenar por Estado"
                   >
                     <div className="flex items-center space-x-1">
                       <span>ESTADO</span>
                       {sortField === 'estado' ? (
-                        sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-unalm-600" /> : <ArrowDown className="w-3.5 h-3.5 text-unalm-600" />
+                        sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-unalm-600 shrink-0" /> : <ArrowDown className="w-3.5 h-3.5 text-unalm-600 shrink-0" />
                       ) : (
-                        <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 opacity-60" />
+                        <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 opacity-60 shrink-0" />
                       )}
                     </div>
                   </th>
@@ -973,20 +970,20 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                 {!isTechnicianOnly && activeQueueTab !== 'REPORTADO' && (
                   <th
                     onClick={() => handleSort('tecnico')}
-                    className="py-3.5 px-4 w-[18%] cursor-pointer hover:bg-slate-200/60 transition-colors"
+                    className="py-3.5 px-2.5 w-[185px] cursor-pointer hover:bg-slate-200/60 transition-colors"
                     title="Ordenar por Especialista Asignado"
                   >
                     <div className="flex items-center space-x-1">
-                      <span>ESPECIALISTA ASIGNADO</span>
+                      <span className="truncate">ESPECIALISTA</span>
                       {sortField === 'tecnico' ? (
-                        sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-unalm-600" /> : <ArrowDown className="w-3.5 h-3.5 text-unalm-600" />
+                        sortDirection === 'asc' ? <ArrowUp className="w-3.5 h-3.5 text-unalm-600 shrink-0" /> : <ArrowDown className="w-3.5 h-3.5 text-unalm-600 shrink-0" />
                       ) : (
-                        <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 opacity-60" />
+                        <ArrowUpDown className="w-3.5 h-3.5 text-slate-400 opacity-60 shrink-0" />
                       )}
                     </div>
                   </th>
                 )}
-                <th className="py-3.5 px-4 text-right sticky right-0 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 backdrop-blur-xs shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.05)]">
+                <th className="py-3.5 px-2.5 w-[114px] text-center bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
                   ACCIONES
                 </th>
               </tr>
@@ -1013,7 +1010,7 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                     }`}
                   >
                     {canSelectTickets && (
-                      <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                      <td className="py-3 px-2 text-center" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           checked={selectedTicketIds.includes(t.id)}
@@ -1028,11 +1025,11 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                         />
                       </td>
                     )}
-                    <td className="py-3 px-4 font-mono font-bold whitespace-nowrap">
-                      <div className="flex flex-col space-y-1">
-                        <span className={`px-2 py-0.5 rounded-lg border font-mono ${t.modulo === 'SERVICIOS_GENERALES'
-                          ? 'bg-amber-50 text-amber-900 border-amber-200'
-                          : 'bg-unalm-50 text-unalm-700 border-unalm-200'
+                    <td className="py-3 px-2.5 font-mono font-bold whitespace-nowrap">
+                      <div className="flex flex-col items-start space-y-1">
+                        <span className={`px-2 py-0.5 rounded-lg border font-mono text-[11px] w-fit ${t.modulo === 'SERVICIOS_GENERALES'
+                          ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800'
+                          : 'bg-unalm-50 dark:bg-emerald-950/50 text-unalm-700 dark:text-emerald-300 border-unalm-200 dark:border-emerald-800'
                           }`}>
                           {t.codigo_correlativo}
                         </span>
@@ -1071,38 +1068,55 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                               e.stopPropagation();
                               setSelectedEquipmentCode(t.numero_inventario!);
                             }}
-                            className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors cursor-pointer w-fit"
-                            title="Ver historial de atenciones de este equipo"
+                            className="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded text-[10px] font-sans font-bold bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 transition-colors cursor-pointer w-fit"
+                            title={`Bien inventariado #${t.numero_inventario} • Clic para consultar historial o ingrese a Ver Detalle`}
                           >
-                            <Laptop className="w-3 h-3 text-blue-600" />
-                            <span>#{t.numero_inventario}</span>
+                            <Laptop className="w-2.5 h-2.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                            <span>Con bien inv.</span>
                           </button>
                         )}
                       </div>
                     </td>
-                    <td className="py-3 px-4 max-w-xs">
-                      <p className="font-bold text-slate-900 truncate">{t.titulo}</p>
-                      <p className="text-[11px] text-slate-500 truncate">
+                    <td className="py-3 px-2.5 min-w-0">
+                      <p
+                        className="font-bold text-slate-900 dark:text-slate-100 truncate"
+                        title={t.canal_origen === 'INSPECCION_SIGI' ? 'Reporte de Inspección Preventiva' : t.solicitante_nombre}
+                      >
                         {t.canal_origen === 'INSPECCION_SIGI' ? (
-                          <span className="text-amber-800 font-bold">🔍 Reporte de Inspección Preventiva</span>
+                          <span className="text-amber-800 dark:text-amber-400 font-bold">🔍 Reporte de Inspección Preventiva</span>
                         ) : (
-                          `${t.solicitante_nombre} (${t.solicitante_dependencia})`
+                          t.solicitante_nombre
+                        )}
+                      </p>
+                      <p
+                        className="text-[11px] text-slate-500 dark:text-slate-400 truncate"
+                        title={`${t.titulo}${t.solicitante_dependencia && t.canal_origen !== 'INSPECCION_SIGI' ? ` • ${t.solicitante_dependencia}` : ''}`}
+                      >
+                        <span>{t.titulo}</span>
+                        {t.solicitante_dependencia && t.canal_origen !== 'INSPECCION_SIGI' && (
+                          <span className="text-slate-400 dark:text-slate-500"> • {t.solicitante_dependencia}</span>
                         )}
                       </p>
                     </td>
-                    <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
-                      <div className="flex items-center space-x-1.5">
-                        <span className="font-medium">{t.categoria_nombre}</span>
-                        {t.modulo === 'SERVICIOS_GENERALES' && (
-                          <span className="text-[9px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-bold">
-                            SG
-                          </span>
+                    <td className="py-3 px-2.5 min-w-0">
+                      <div className="relative group/desc">
+                        <p
+                          className="text-xs text-slate-700 dark:text-slate-300 line-clamp-2 leading-relaxed cursor-help select-text"
+                          title={t.descripcion || 'Sin descripción registrada'}
+                        >
+                          {t.descripcion || <span className="text-slate-400 italic">Sin descripción registrada</span>}
+                        </p>
+                        {Boolean(t.descripcion && t.descripcion.length > 55) && (
+                          <div className="hidden group-hover/desc:block absolute left-0 top-full mt-1 z-30 w-80 max-w-sm p-3 bg-slate-900/95 dark:bg-slate-800/95 text-white text-xs rounded-xl shadow-xl backdrop-blur-xs border border-slate-700 pointer-events-none whitespace-pre-line break-words animate-in fade-in zoom-in-95 duration-150">
+                            <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Descripción:</span>
+                            {t.descripcion}
+                          </div>
                         )}
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
+                    <td className="py-3 px-2 text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       <div className="flex flex-col">
-                        <span className="font-semibold text-slate-800">
+                        <span className="font-semibold text-slate-800 dark:text-slate-100 text-[11px]">
                           {new Date(t.fecha_apertura).toLocaleDateString('es-PE', {
                             day: '2-digit',
                             month: '2-digit',
@@ -1118,141 +1132,141 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                       </div>
                     </td>
                     {activeQueueTab === 'ASIGNADO' && (
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="flex items-center space-x-1.5 font-mono text-xs">
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 border border-amber-300 font-bold shadow-2xs">
-                            <Clock className="w-3 h-3 mr-1.5 text-amber-600" />
+                      <td className="py-3 px-2 whitespace-nowrap">
+                        <div className="flex items-center space-x-1 font-mono text-[11px]">
+                          <span className="inline-flex items-center px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 font-bold shadow-2xs">
+                            <Clock className="w-3 h-3 mr-1 text-amber-600 dark:text-amber-400 shrink-0" />
                             {formatSinAtender(t.fecha_apertura)}
                           </span>
                         </div>
                       </td>
                     )}
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <UrgencyBadge urgency={t.urgencia} />
-                    </td>
                     {activeQueueTab !== 'REPORTADO' && (
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <StatusBadge status={t.estado} />
+                      <td className="py-3 px-2 whitespace-nowrap">
+                        <StatusBadge status={t.estado} size="sm" />
                       </td>
                     )}
                     {!isTechnicianOnly && activeQueueTab !== 'REPORTADO' && (
-                      <td className="py-3 px-4 text-slate-700 whitespace-nowrap">
+                      <td className="py-3 px-2.5 text-slate-700 dark:text-slate-200 min-w-0">
                         {t.tecnico_nombre ? (
-                          <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
+                          <div className="flex items-center space-x-1.5 min-w-0">
                             <div
-                              className="flex items-center space-x-2 cursor-pointer group/tech"
+                              className="flex items-center space-x-1.5 cursor-pointer group/tech min-w-0 flex-1"
                               onClick={() => {
                                 if (t.tecnico_id) setSelectedTechProfileId(t.tecnico_id);
                               }}
-                              title="Clic para ver récord de atenciones y reseñas del especialista principal"
+                              title={`${t.tecnico_nombre} • Clic para ver récord del especialista`}
                             >
                               {t.tecnico_foto ? (
                                 <img
                                   src={getAssetUrl(t.tecnico_foto)}
                                   alt={t.tecnico_nombre}
-                                  className="w-6 h-6 rounded-full object-cover border border-amber-300 shadow-2xs group-hover/tech:ring-2 group-hover/tech:ring-amber-300 transition-all"
+                                  className="w-6 h-6 rounded-full object-cover border border-amber-300 shadow-2xs group-hover/tech:ring-2 group-hover/tech:ring-amber-300 transition-all shrink-0"
                                 />
                               ) : (
-                                <span className="w-6 h-6 rounded-full bg-unalm-100 text-unalm-700 font-extrabold flex items-center justify-center text-[9px] group-hover/tech:bg-amber-100">
+                                <span className="w-6 h-6 rounded-full bg-unalm-100 dark:bg-emerald-950/60 text-unalm-700 dark:text-emerald-300 font-extrabold flex items-center justify-center text-[9px] group-hover/tech:bg-amber-100 shrink-0">
                                   {t.tecnico_nombre.slice(0, 2).toUpperCase()}
                                 </span>
                               )}
-                              <span className="font-semibold text-slate-800 group-hover/tech:text-unalm-700 transition-colors">
+                              <span className="font-semibold text-slate-800 dark:text-slate-100 group-hover/tech:text-unalm-700 dark:group-hover/tech:text-emerald-400 transition-colors truncate text-[11px]">
                                 {t.tecnico_nombre}
                               </span>
                             </div>
                             {t.tecnicos_adicionales && t.tecnicos_adicionales.length > 0 && (
                               <span
-                                className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs cursor-help"
+                                className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs cursor-help shrink-0"
                                 title={`Equipo de apoyo técnico: ${t.tecnicos_adicionales.map((a) => a.nombre_completo || `${a.nombres} ${a.apellidos}`).join(', ')}`}
                               >
-                                +{t.tecnicos_adicionales.length} apoyo{t.tecnicos_adicionales.length > 1 ? 's' : ''}
+                                +{t.tecnicos_adicionales.length}
                               </span>
                             )}
                           </div>
                         ) : (
-                          <span className="text-amber-700 font-extrabold bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-300 inline-block animate-pulse">
+                          <span className="text-amber-700 dark:text-amber-300 font-extrabold bg-amber-50 dark:bg-amber-950/50 px-2 py-0.5 rounded-lg border border-amber-300 dark:border-amber-800 inline-block text-[11px] animate-pulse">
                             Sin Asignar
                           </span>
                         )}
                       </td>
                     )}
 
-                    <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap sticky right-0 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 transition-colors shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.05)]">
-                      {isMesaAyudaOrAdmin && (
-                        <>
-                          {/* En tickets resueltos: Reabrir Ticket (se retira botón derivar) */}
-                          {t.estado === 'RESUELTO' || activeQueueTab === 'RESUELTO' ? (
-                            <button
-                              onClick={() => handleOpenDrawer(t, 'reopen')}
-                              className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg font-bold border border-rose-200 transition-colors cursor-pointer inline-flex items-center space-x-1"
-                              title="Reabrir ticket para continuar atención"
-                            >
-                              <RotateCcw className="w-3.5 h-3.5" />
-                              <span>Reabrir Ticket</span>
-                            </button>
-                          ) : t.estado === 'OBSERVADO' || activeQueueTab === 'OBSERVADO' ? (
-                            /* En tickets OBSERVADOS: No permitir asignar hasta que el solicitante responda */
-                            <span className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-1 rounded-lg">
-                              Aclaración pendiente
-                            </span>
-                          ) : !t.tecnico_id && t.estado !== 'ASIGNADO' ? (
-                            /* En tickets REPORTADOS sin asignar: Asignar y botón OBSERVAR */
-                            <>
+                    <td className="py-2.5 px-2 align-middle whitespace-nowrap">
+                      <div className="flex flex-col items-stretch gap-1 w-full max-w-[104px] mx-auto">
+                        {isMesaAyudaOrAdmin && (
+                          <>
+                            {/* En tickets resueltos: Reabrir Ticket */}
+                            {t.estado === 'RESUELTO' || activeQueueTab === 'RESUELTO' ? (
+                              <button
+                                onClick={() => handleOpenDrawer(t, 'reopen')}
+                                className="w-full px-2 py-1 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 rounded-lg text-[11px] font-bold border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer inline-flex items-center justify-center space-x-1"
+                                title="Reabrir ticket para continuar atención"
+                              >
+                                <RotateCcw className="w-3 h-3 shrink-0" />
+                                <span>Reabrir</span>
+                              </button>
+                            ) : t.estado === 'OBSERVADO' || activeQueueTab === 'OBSERVADO' ? (
+                              /* En tickets OBSERVADOS: No permitir asignar hasta que el solicitante responda */
+                              <span className="w-full text-center text-[10px] font-bold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-1.5 py-1 rounded-lg">
+                                En aclaración
+                              </span>
+                            ) : !t.tecnico_id && t.estado !== 'ASIGNADO' ? (
+                              /* En tickets REPORTADOS sin asignar: Asignar y Observar apilados */
+                              <>
+                                <button
+                                  onClick={() => handleOpenDrawer(t, 'assign')}
+                                  className="w-full px-2 py-1 bg-unalm-50 dark:bg-emerald-950/50 hover:bg-unalm-100 dark:hover:bg-emerald-900/60 text-unalm-700 dark:text-emerald-300 rounded-lg text-[11px] font-bold border border-unalm-200 dark:border-emerald-800 transition-colors cursor-pointer inline-flex items-center justify-center"
+                                >
+                                  Asignar
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    setObservingTicket(t);
+                                    setObservacionJustificacion('');
+                                    setObservacionFoto(null);
+                                    setObservacionFotoPreview(null);
+                                    setObservacionError(null);
+                                    setIsObserveModalOpen(true);
+                                  }}
+                                  className="w-full px-2 py-1 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 rounded-lg text-[11px] font-bold border border-amber-300 dark:border-amber-800 transition-colors cursor-pointer inline-flex items-center justify-center space-x-1"
+                                  title="Observar requerimiento y solicitar aclaración al solicitante"
+                                >
+                                  <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                                  <span>Observar</span>
+                                </button>
+                              </>
+                            ) : (
+                              /* En tickets asignados en curso: Reasignar / Derivar técnico */
                               <button
                                 onClick={() => handleOpenDrawer(t, 'assign')}
-                                className="px-2.5 py-1 bg-unalm-50 hover:bg-unalm-100 text-unalm-700 rounded-lg font-bold border border-unalm-200 transition-colors cursor-pointer"
+                                className="w-full px-2 py-1 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 dark:hover:bg-purple-900/50 text-purple-700 dark:text-purple-300 rounded-lg text-[11px] font-bold border border-purple-200 dark:border-purple-800 transition-colors cursor-pointer inline-flex items-center justify-center"
+                                title="Reasignar a otro técnico especialista"
                               >
-                                Asignar
+                                Derivar
                               </button>
-                              <button
-                                onClick={() => {
-                                  setObservingTicket(t);
-                                  setObservacionJustificacion('');
-                                  setObservacionFoto(null);
-                                  setObservacionFotoPreview(null);
-                                  setObservacionError(null);
-                                  setIsObserveModalOpen(true);
-                                }}
-                                className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 rounded-lg font-bold border border-amber-300 transition-colors cursor-pointer inline-flex items-center space-x-1"
-                                title="Observar requerimiento y solicitar aclaración al solicitante"
-                              >
-                                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                                <span>Observar</span>
-                              </button>
-                            </>
-                          ) : (
-                            /* En tickets asignados en curso: Reasignar / Derivar técnico */
-                            <button
-                              onClick={() => handleOpenDrawer(t, 'assign')}
-                              className="px-2.5 py-1 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg font-bold border border-purple-200 transition-colors cursor-pointer"
-                              title="Reasignar a otro técnico especialista"
-                            >
-                              Derivar
-                            </button>
-                          )}
-                        </>
-                      )}
+                            )}
+                          </>
+                        )}
 
-                      {/* Solo el técnico asignado (principal o apoyo) puede resolver su propio ticket */}
-                      {isTechnicianOnly && t.estado !== 'RESUELTO' && (t.tecnico_id === user?.id || (t.tecnicos_adicionales && t.tecnicos_adicionales.some((a) => a.id === user?.id))) && (
+                        {/* Solo el técnico asignado (principal o apoyo) puede resolver su propio ticket */}
+                        {isTechnicianOnly && t.estado !== 'RESUELTO' && (t.tecnico_id === user?.id || (t.tecnicos_adicionales && t.tecnicos_adicionales.some((a) => a.id === user?.id))) && (
+                          <button
+                            onClick={() => {
+                              setTargetStatus('RESUELTO');
+                              handleOpenDrawer(t, 'status');
+                            }}
+                            className="w-full px-2 py-1 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 rounded-lg text-[11px] font-bold border border-emerald-200 dark:border-emerald-800 transition-colors cursor-pointer inline-flex items-center justify-center"
+                          >
+                            Resolver
+                          </button>
+                        )}
+
                         <button
-                          onClick={() => {
-                            setTargetStatus('RESUELTO');
-                            handleOpenDrawer(t, 'status');
-                          }}
-                          className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg font-bold border border-emerald-200 transition-colors cursor-pointer"
+                          onClick={() => onSelectTicketDetail(t.id, t.codigo_correlativo, t.estado)}
+                          className="w-full px-2 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-[11px] font-semibold border border-slate-300 dark:border-slate-700 transition-colors cursor-pointer inline-flex items-center justify-center space-x-1"
                         >
-                          Resolver
+                          <Eye className="w-3 h-3 shrink-0" />
+                          <span>Ver Detalle</span>
                         </button>
-                      )}
-
-                      <button
-                        onClick={() => onSelectTicketDetail(t.id, t.codigo_correlativo, t.estado)}
-                        className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold border border-slate-300 transition-colors"
-                      >
-                        Ver Detalle
-                      </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -1355,24 +1369,37 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                       )}
                     </div>
                     <div className="flex items-center space-x-1.5">
-                      <UrgencyBadge urgency={t.urgencia} />
                       {activeQueueTab !== 'REPORTADO' && <StatusBadge status={t.estado} />}
                     </div>
                   </div>
 
-                  {/* Título & Servicio */}
+                  {/* Solicitante & Servicio */}
                   <div
                     className="space-y-1 cursor-pointer"
                     onClick={() => onSelectTicketDetail(t.id, t.codigo_correlativo, t.estado)}
                   >
-                    <h3 className="font-extrabold text-slate-900 dark:text-white text-sm leading-snug line-clamp-2 hover:text-unalm-600 dark:hover:text-emerald-400 transition-colors">
-                      {t.titulo}
+                    <h3 className="font-extrabold text-slate-900 dark:text-white text-sm leading-snug line-clamp-1 hover:text-unalm-600 dark:hover:text-emerald-400 transition-colors">
+                      {t.canal_origen === 'INSPECCION_SIGI' ? '🔍 Reporte de Inspección Preventiva' : t.solicitante_nombre}
                     </h3>
                     <div className="flex items-center space-x-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium">
                       <Layers className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="truncate">{t.categoria_nombre}</span>
+                      <span className="truncate">{t.titulo}</span>
+                      {t.solicitante_dependencia && t.canal_origen !== 'INSPECCION_SIGI' && (
+                        <span className="text-slate-400 truncate">• {t.solicitante_dependencia}</span>
+                      )}
                     </div>
                   </div>
+
+                  {/* Descripción en Móvil */}
+                  {t.descripcion && (
+                    <div
+                      className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 cursor-pointer"
+                      onClick={() => onSelectTicketDetail(t.id, t.codigo_correlativo, t.estado)}
+                    >
+                      <span className="text-[10px] font-bold text-slate-400 block mb-0.5">Descripción:</span>
+                      <p className="line-clamp-2 leading-relaxed">{t.descripcion}</p>
+                    </div>
+                  )}
 
                   {/* Solicitante, Dependencia y Fecha */}
                   <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800/80 space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
@@ -1996,7 +2023,7 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                       ? 'Resolución Técnica del Requerimiento'
                       : selectedTicket.modulo === 'SERVICIOS_GENERALES'
                         ? 'Actualizar Fase Operativa en Campo (Servicios Generales)'
-                        : 'Actualizar Estado ITIL del Ticket'}
+                        : 'Actualizar Estado del Ticket'}
                   </h3>
                   <p className="text-[11px] text-slate-500">
                     {isTechnicianOnly
@@ -2427,7 +2454,7 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
               type="button"
               onClick={() => setIsMergeModalOpen(true)}
               className="px-3.5 py-1.5 bg-gradient-to-r from-teal-600 via-emerald-600 to-indigo-600 hover:from-teal-500 hover:to-indigo-500 text-white text-xs font-black rounded-xl shadow-md transition-all flex items-center space-x-1.5 cursor-pointer active:scale-95"
-              title="Unificar los tickets seleccionados en uno solo (ITIL v4)"
+              title="Unificar los tickets seleccionados en uno solo"
             >
               <GitMerge className="w-3.5 h-3.5" />
               <span>Unificar en 1 Ticket ({selectedTicketIds.length})</span>

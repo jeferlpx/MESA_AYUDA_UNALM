@@ -74,6 +74,7 @@ export interface UserDB {
   telefono?: string;
   anexo?: string;
   foto_perfil?: string;
+  tema_preferido?: 'light' | 'dark';
   estado: 'ACTIVO' | 'INACTIVO' | 'BLOQUEADO';
   ultimo_acceso?: string;
   creado_en: string;
@@ -295,5 +296,18 @@ export interface DashboardMetrics {
     total: number;
   }[];
 }
+
+export interface DependenciaUNALM {
+  id: number;
+  nombre: string;
+  categoria: string;
+  sigla?: string | null;
+  activo: boolean;
+  orden: number;
+  total_usuarios?: number;
+  creado_en?: string;
+  actualizado_en?: string;
+}
+
 
 

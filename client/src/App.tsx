@@ -17,6 +17,7 @@ import { SGInventoryPage } from './pages/SGInventoryPage';
 import { SGDashboardPage } from './pages/SGDashboardPage';
 import { AdminEquipmentPage } from './pages/AdminEquipmentPage';
 import { AdminADRequestsPage } from './pages/AdminADRequestsPage';
+import { AdminDependenciasPage } from './pages/AdminDependenciasPage';
 import { TicketDetailPage } from './pages/TicketDetailPage';
 import { ForcePasswordChangeModal } from './components/ForcePasswordChangeModal';
 import { X } from 'lucide-react';
@@ -109,6 +110,9 @@ const MainLayout: React.FC = () => {
   const safeActiveTab = useMemo(() => {
     if (!user) return 'catalog';
     if (hasRole('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG')) {
+      if (activeTab === 'admin-dependencias' && !hasRole('ADMIN')) {
+        return 'admin-dashboard';
+      }
       return activeTab;
     }
     if (hasRole('MESA_AYUDA_SG')) {
@@ -266,6 +270,8 @@ const MainLayout: React.FC = () => {
             <AdminEquipmentPage onSelectTicketDetail={handleSelectTicketDetail} />
           ) : safeActiveTab === 'admin-ad-requests' ? (
             <AdminADRequestsPage />
+          ) : safeActiveTab === 'admin-dependencias' ? (
+            <AdminDependenciasPage />
           ) : safeActiveTab === 'infrastructure-inspections' ? (
             <InfrastructureInspectionsPage onSelectTicketDetail={handleSelectTicketDetail} />
           ) : safeActiveTab === 'sg-dashboard' ? (

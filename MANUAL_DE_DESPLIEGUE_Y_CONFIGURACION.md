@@ -1,5 +1,5 @@
 # 📘 Manual Integral de Despliegue, Configuración y Credenciales
-## Sistema Integral de Mesa de Ayuda y Gestión de Servicios (ITIL v4)
+## Sistema Integral de Mesa de Ayuda y Gestión de Servicios
 
 Este documento proporciona la guía técnica completa para implementar, desplegar, configurar y administrar el **Sistema de Mesa de Ayuda** en cualquier entidad pública, universidad, municipalidad o empresa privada.
 
@@ -24,7 +24,7 @@ Este documento proporciona la guía técnica completa para implementar, desplega
 
 ## 1. Visión General y Arquitectura
 
-El sistema es una solución empresarial diseñada bajo lineamientos de **ITIL v4** para centralizar la atención al usuario, tickets de soporte técnico, órdenes de trabajo para infraestructura y trazabilidad patrimonial.
+El sistema es una solución empresarial para centralizar la atención al usuario, tickets de soporte técnico, órdenes de trabajo para infraestructura y trazabilidad patrimonial.
 
 ```
 ┌────────────────────────────────────────────────────────┐

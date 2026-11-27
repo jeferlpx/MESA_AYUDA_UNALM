@@ -172,7 +172,7 @@ export class UserModel {
   static async findById(id: number): Promise<UserDB | null> {
     const [rows] = await dbPool.query<RowDataPacket[]>(
       `SELECT u.id, u.nombres, u.apellidos, u.email, u.rol_id, u.cargo, u.debe_cambiar_password, u.correo_pendiente,
-              u.facultad_dependencia, u.ubicacion_referencia, u.telefono, u.anexo, u.foto_perfil, u.estado, u.ultimo_acceso, u.creado_en,
+              u.facultad_dependencia, u.ubicacion_referencia, u.telefono, u.anexo, u.foto_perfil, u.tema_preferido, u.estado, u.ultimo_acceso, u.creado_en,
               r.codigo as rol_codigo, r.nombre as rol_nombre,
               (SELECT GROUP_CONCAT(r2.codigo SEPARATOR ',') 
                FROM usuario_roles ur 
@@ -235,6 +235,10 @@ export class UserModel {
 
   static async updateProfilePhoto(userId: number, fotoPerfil: string | null): Promise<void> {
     await dbPool.query(`UPDATE usuarios SET foto_perfil = ? WHERE id = ?`, [fotoPerfil, userId]);
+  }
+
+  static async updateThemePreference(userId: number, theme: 'light' | 'dark'): Promise<void> {
+    await dbPool.query(`UPDATE usuarios SET tema_preferido = ? WHERE id = ?`, [theme, userId]);
   }
 
   static async updateProfile(userId: number, data: { telefono?: string; anexo?: string; facultadDependencia?: string; ubicacionReferencia?: string }): Promise<void> {

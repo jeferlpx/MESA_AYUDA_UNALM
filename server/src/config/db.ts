@@ -1,5 +1,6 @@
 import mysql from 'mysql2/promise';
 import { env } from './env';
+import { INITIAL_UNALM_DEPENDENCIAS } from '../data/unalmDependencias';
 
 export const dbPool = mysql.createPool({
   host: env.DB_HOST,
@@ -233,6 +234,9 @@ export async function runDatabaseMigrations(): Promise<void> {
     try {
       await connection.query(`ALTER TABLE usuarios ADD COLUMN ubicacion_referencia VARCHAR(255) NULL AFTER facultad_dependencia`);
     } catch (e) {}
+    try {
+      await connection.query(`ALTER TABLE usuarios ADD COLUMN tema_preferido ENUM('light', 'dark') NOT NULL DEFAULT 'light' AFTER foto_perfil`);
+    } catch (e) {}
 
     // 8. Asegurar columna orden en categorias_servicio
     try {
@@ -244,7 +248,7 @@ export async function runDatabaseMigrations(): Promise<void> {
       INSERT INTO roles (id, codigo, nombre, descripcion) VALUES
       (5, 'MESA_AYUDA', 'Mesa de Ayuda OTIC', 'Triage, derivación y gestión de colas de tickets OTIC'),
       (6, 'MESA_AYUDA_SG', 'Mesa de Ayuda Servicios Generales', 'Triage, derivación y gestión de colas de tickets de Servicios Generales e Infraestructura'),
-      (7, 'TECNICO_SG', 'Especialista Servicios Generales', 'Atención y resolución técnica en rubros de mantenimiento e infraestructura (ROF UNALM)'),
+      (7, 'TECNICO_SG', 'Especialista Servicios Generales', 'Atención y resolución técnica en rubros de mantenimiento e infraestructura'),
       (8, 'SUPERVISOR_SG', 'Supervisor Servicios Generales', 'Jefatura y supervisión de la Unidad de Servicios Generales y Mantenimiento')
       ON DUPLICATE KEY UPDATE 
         codigo = VALUES(codigo),
@@ -636,6 +640,39 @@ export async function runDatabaseMigrations(): Promise<void> {
       WHERE tecnico_id IS NOT NULL;
     `);
 
+    // Asegurar tabla dependencias_unalm (Facultades, Dependencias y Unidades Orgánicas UNALM)
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS dependencias_unalm (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        nombre VARCHAR(255) NOT NULL UNIQUE,
+        categoria VARCHAR(150) NOT NULL,
+        sigla VARCHAR(50) NULL,
+        activo TINYINT(1) NOT NULL DEFAULT 1,
+        orden INT NOT NULL DEFAULT 0,
+        creado_en DATETIME DEFAULT CURRENT_TIMESTAMP,
+        actualizado_en DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_dep_categoria (categoria),
+        INDEX idx_dep_activo (activo)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    const [depCount] = await connection.query<any[]>(`SELECT COUNT(id) as total FROM dependencias_unalm`);
+    if (!depCount[0] || depCount[0].total === 0) {
+      for (let i = 0; i < INITIAL_UNALM_DEPENDENCIAS.length; i++) {
+        const dep = INITIAL_UNALM_DEPENDENCIAS[i];
+        await connection.query(
+          `INSERT IGNORE INTO dependencias_unalm (nombre, categoria, sigla, activo, orden) VALUES (?, ?, ?, 1, ?)`,
+          [dep.nombre, dep.categoria, dep.sigla || null, i + 1]
+        );
+      }
+    } else {
+      // Asegurar que DSEE - CENTRO DE IDIOMAS exista si la tabla ya había sido creada previamente
+      await connection.query(
+        `INSERT IGNORE INTO dependencias_unalm (nombre, categoria, sigla, activo, orden) VALUES (?, ?, NULL, 1, 71)`,
+        ['DSEE - CENTRO DE IDIOMAS', 'DSEE']
+      );
+    }
+
     // Auto-sanitización de tildes y caracteres mal codificados (reversión de doble codificación UTF-8 / Mojibake)
     try {
       const [textCols] = await connection.query<any[]>(`
@@ -662,7 +699,7 @@ export async function runDatabaseMigrations(): Promise<void> {
       console.warn('[Database Migration UTF-8 Normalization Warning]:', sanitizeErr);
     }
 
-    console.log('[Database Migrations OK] Esquema sincronizado con Módulos OTIC, Servicios Generales e Inspecciones Preventivas SIGI (ROF UNALM 2023).');
+    console.log('[Database Migrations OK] Esquema sincronizado con Módulos OTIC, Servicios Generales e Inspecciones Preventivas SIGI.');
 
   } catch (error) {
     console.error('[Database Migration Warning]:', error);

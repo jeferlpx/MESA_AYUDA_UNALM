@@ -280,7 +280,7 @@ export const AdminCatalogPage: React.FC = () => {
         <div>
           <div className="flex items-center space-x-2 text-unalm-600 dark:text-emerald-400 font-bold text-xs uppercase tracking-wider mb-1">
             <Shield className="w-4 h-4" />
-            <span>Administración de Catálogo ITIL</span>
+            <span>Administración de Catálogo de Servicios</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center space-x-2">
             <Layers className="w-6 h-6 text-unalm-600 dark:text-emerald-400 shrink-0" />
@@ -701,7 +701,7 @@ export const AdminCatalogPage: React.FC = () => {
 
             <div>
               <label className="block text-xs font-extrabold text-slate-700 mb-1">
-                Código Único ITIL (*)
+                Código Único del Servicio (*)
               </label>
               <input
                 type="text"

@@ -412,7 +412,7 @@ export const EmergencyTicketModal: React.FC<EmergencyTicketModalProps> = ({
                 <span>2. Justificación de la Emergencia o Regularización (Obligatorio) *</span>
               </label>
               <span className="text-[10px] font-bold text-red-600 dark:text-red-400">
-                Auditoría obligatoria ITIL
+                Auditoría obligatoria
               </span>
             </div>
             <textarea

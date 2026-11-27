@@ -102,7 +102,7 @@ export const SatisfactionSurveyModal: React.FC<SatisfactionSurveyModalProps> = (
             {/* Header & Technician Rappi-style Avatar */}
             <div className="text-center space-y-3">
               <span className="text-[10px] font-extrabold text-unalm-700 bg-unalm-50 border border-unalm-200 px-3 py-1 rounded-full uppercase tracking-wider">
-                Encuesta de Calidad ITIL v4
+                Encuesta de Calidad de Atención
               </span>
 
               <div className="flex flex-col items-center justify-center space-y-2 pt-1">

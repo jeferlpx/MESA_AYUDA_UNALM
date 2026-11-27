@@ -191,12 +191,12 @@ export const LoginPage: React.FC = () => {
       />
 
       {/* Modern Frosted Scrim & Contrast Gradient Overlay */}
-      <div className="fixed inset-0 bg-gradient-to-tr from-slate-950/95 via-slate-950/85 to-emerald-950/80 backdrop-blur-[2.5px] pointer-events-none" />
+      <div className="fixed inset-0 bg-gradient-to-tr from-slate-100/92 via-white/88 to-emerald-50/85 dark:from-slate-950/95 dark:via-slate-950/85 dark:to-emerald-950/80 backdrop-blur-[2.5px] pointer-events-none transition-colors duration-300" />
 
       {/* Background Ambient Glows */}
-      <div className="fixed -top-40 -left-40 w-96 h-96 bg-unalm-600/20 rounded-full blur-3xl pointer-events-none" />
-      <div className="fixed -bottom-40 -right-40 w-96 h-96 bg-emerald-600/15 rounded-full blur-3xl pointer-events-none" />
-      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-blue-900/10 rounded-full blur-[120px] pointer-events-none" />
+      <div className="fixed -top-40 -left-40 w-96 h-96 bg-unalm-500/15 dark:bg-unalm-600/20 rounded-full blur-3xl pointer-events-none" />
+      <div className="fixed -bottom-40 -right-40 w-96 h-96 bg-emerald-500/15 dark:bg-emerald-600/15 rounded-full blur-3xl pointer-events-none" />
+      <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-blue-500/10 dark:bg-blue-900/10 rounded-full blur-[120px] pointer-events-none" />
 
       {/* Botón de Modo Oscuro / Claro en Pantalla de Login */}
       <div className="fixed top-3 sm:top-5 right-3 sm:right-6 z-40">
@@ -205,12 +205,18 @@ export const LoginPage: React.FC = () => {
           onClick={toggleTheme}
           title={isDark ? 'Cambiar a Modo Claro (Día)' : 'Cambiar a Modo Oscuro (Noche)'}
           aria-label="Alternar tema visual"
-          className="p-2 sm:p-2.5 rounded-2xl bg-slate-900/80 hover:bg-slate-800 text-amber-300 border border-slate-700/80 shadow-lg shadow-black/40 backdrop-blur-md transition-all duration-200 active:scale-95 cursor-pointer flex items-center justify-center group"
+          className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl bg-white/90 hover:bg-white dark:bg-slate-900/80 dark:hover:bg-slate-800 text-amber-600 dark:text-amber-300 border border-slate-200 dark:border-slate-700/80 shadow-lg shadow-slate-900/10 dark:shadow-black/40 backdrop-blur-md transition-all duration-200 active:scale-95 cursor-pointer flex items-center space-x-1.5 group text-xs font-bold"
         >
           {isDark ? (
-            <Sun className="w-4 h-4 text-amber-300 transition-transform group-hover:rotate-45" />
+            <>
+              <Sun className="w-4 h-4 text-amber-300 transition-transform group-hover:rotate-45" />
+              <span className="hidden sm:inline text-slate-200">Modo Claro</span>
+            </>
           ) : (
-            <Moon className="w-4 h-4 text-amber-200 transition-transform group-hover:-rotate-12" />
+            <>
+              <Moon className="w-4 h-4 text-amber-600 transition-transform group-hover:-rotate-12" />
+              <span className="hidden sm:inline text-slate-700">Modo Oscuro</span>
+            </>
           )}
         </button>
       </div>
@@ -228,23 +234,23 @@ export const LoginPage: React.FC = () => {
             />
           </div>
 
-          <div className="space-y-0.5 pt-1">
-            <h1 className="text-xl sm:text-3xl font-black text-white tracking-tight flex items-center justify-center space-x-1.5">
+          <div className="space-y-1.5 pt-1">
+            <h1 className="text-xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center justify-center space-x-1.5 drop-shadow-xs">
               <span>Mesa de Ayuda</span>
-              <span className="bg-gradient-to-r from-unalm-400 to-emerald-400 bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-unalm-600 to-emerald-600 dark:from-unalm-400 dark:to-emerald-400 bg-clip-text text-transparent">
                 UNALM
               </span>
             </h1>
-            <p className="text-[11px] sm:text-xs text-slate-400 font-medium">
+            <p className="inline-block px-3.5 py-1 rounded-full bg-white/85 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700/70 backdrop-blur-md text-[11px] sm:text-xs text-slate-800 dark:text-slate-200 font-semibold shadow-2xs">
               Soporte de servicios tecnológicos y servicios generales y mantenimiento
             </p>
           </div>
         </div>
 
         {/* Main Card */}
-        <div className="bg-slate-900/95 border border-slate-800/90 backdrop-blur-xl py-6 px-5 sm:px-8 shadow-2xl rounded-3xl relative z-30">
+        <div className="bg-white/95 dark:bg-slate-900/95 border border-slate-200/90 dark:border-slate-800/90 backdrop-blur-xl py-6 px-5 sm:px-8 shadow-2xl shadow-slate-900/10 dark:shadow-black/50 rounded-3xl relative z-30 transition-colors duration-300">
           {/* Pestañas de Navegación: Iniciar Sesión / Registrarme */}
-          <div className="flex items-center p-1 bg-slate-950/80 rounded-2xl border border-slate-800 mb-5">
+          <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-950/80 rounded-2xl border border-slate-200 dark:border-slate-800 mb-5">
             <button
               type="button"
               onClick={() => {
@@ -254,8 +260,8 @@ export const LoginPage: React.FC = () => {
               }}
               className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-2 cursor-pointer ${
                 authMode === 'login'
-                  ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white shadow-md shadow-blue-900/30 font-extrabold'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white shadow-md shadow-blue-900/20 dark:shadow-blue-900/30 font-extrabold'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }`}
             >
               <Lock className="w-3.5 h-3.5" />
@@ -271,8 +277,8 @@ export const LoginPage: React.FC = () => {
               }}
               className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-2 cursor-pointer ${
                 authMode === 'register'
-                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-900/30 font-extrabold'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-900/20 dark:shadow-emerald-900/30 font-extrabold'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" />
@@ -282,16 +288,16 @@ export const LoginPage: React.FC = () => {
 
           {/* Error Message */}
           {error && (
-            <div className="mb-4 p-3.5 rounded-2xl bg-rose-950/80 border border-rose-800/80 flex items-start space-x-3 text-rose-200 text-xs animate-in fade-in">
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div className="mb-4 p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/80 border border-rose-200 dark:border-rose-800/80 flex items-start space-x-3 text-rose-800 dark:text-rose-200 text-xs animate-in fade-in">
+              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
               <span className="font-medium leading-relaxed">{error}</span>
             </div>
           )}
 
           {/* Success Message */}
           {successMsg && (
-            <div className="mb-4 p-3.5 rounded-2xl bg-emerald-950/80 border border-emerald-800/80 flex items-start space-x-3 text-emerald-200 text-xs animate-in fade-in">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <div className="mb-4 p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-800/80 flex items-start space-x-3 text-emerald-800 dark:text-emerald-200 text-xs animate-in fade-in">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
               <span className="font-medium leading-relaxed">{successMsg}</span>
             </div>
           )}
@@ -304,17 +310,17 @@ export const LoginPage: React.FC = () => {
               {/* Institutional Email or Name Field */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-semibold text-slate-300">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Usuario de Dominio o Correo Institucional *
                   </label>
                   <div
-                    className="relative flex items-center cursor-help text-slate-400 hover:text-slate-200"
+                    className="relative flex items-center cursor-help text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
                     onMouseEnter={() => setActiveTooltip('email-login')}
                     onMouseLeave={() => setActiveTooltip(null)}
                   >
                     <HelpCircle className="w-3.5 h-3.5" />
                     {activeTooltip === 'email-login' && (
-                      <div className="absolute right-0 bottom-full mb-1.5 w-64 p-2.5 bg-slate-950 text-slate-200 text-[11px] rounded-xl border border-slate-700 shadow-xl z-50 animate-in fade-in">
+                      <div className="absolute right-0 bottom-full mb-1.5 w-64 p-2.5 bg-slate-900 dark:bg-slate-950 text-slate-100 dark:text-slate-200 text-[11px] rounded-xl border border-slate-700 shadow-xl z-50 animate-in fade-in">
                         Ingrese su usuario de red institucional (ej: <strong className="text-sky-300">agarcia</strong>) o su correo <strong className="text-unalm-300">@lamolina.edu.pe</strong>.
                       </div>
                     )}
@@ -322,7 +328,7 @@ export const LoginPage: React.FC = () => {
                 </div>
 
                 <div className="relative rounded-xl shadow-xs">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 dark:text-slate-500">
                     <User className="w-4 h-4" />
                   </div>
                   <input
@@ -331,7 +337,7 @@ export const LoginPage: React.FC = () => {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="ej: usuario o usuario@lamolina.edu.pe"
-                    className="block w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all font-medium"
+                    className="block w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all font-medium"
                   />
                 </div>
               </div>
@@ -339,17 +345,17 @@ export const LoginPage: React.FC = () => {
               {/* Password Field */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-semibold text-slate-300">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                     Contraseña de Red Institucional *
                   </label>
                   <div
-                    className="relative flex items-center cursor-help text-slate-400 hover:text-slate-200"
+                    className="relative flex items-center cursor-help text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
                     onMouseEnter={() => setActiveTooltip('pass-login')}
                     onMouseLeave={() => setActiveTooltip(null)}
                   >
                     <HelpCircle className="w-3.5 h-3.5" />
                     {activeTooltip === 'pass-login' && (
-                      <div className="absolute right-0 bottom-full mb-1.5 w-56 p-2.5 bg-slate-950 text-slate-200 text-[11px] rounded-xl border border-slate-700 shadow-xl z-50 animate-in fade-in">
+                      <div className="absolute right-0 bottom-full mb-1.5 w-56 p-2.5 bg-slate-900 dark:bg-slate-950 text-slate-100 dark:text-slate-200 text-[11px] rounded-xl border border-slate-700 shadow-xl z-50 animate-in fade-in">
                         Contraseña con la que inicia sesión en las computadoras o servicios de red de la UNALM.
                       </div>
                     )}
@@ -357,7 +363,7 @@ export const LoginPage: React.FC = () => {
                 </div>
 
                 <div className="relative rounded-xl shadow-xs">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 dark:text-slate-500">
                     <Lock className="w-4 h-4" />
                   </div>
                   <input
@@ -366,12 +372,12 @@ export const LoginPage: React.FC = () => {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="block w-full pl-10 pr-10 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all font-medium"
+                    className="block w-full pl-10 pr-10 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all font-medium"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-200 cursor-pointer"
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                     title={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -384,7 +390,7 @@ export const LoginPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={loadingLdap}
-                  className="w-full relative group overflow-hidden rounded-2xl p-3 sm:p-3.5 text-white font-bold transition-all duration-200 cursor-pointer shadow-xl border border-sky-400/50 hover:border-sky-300 bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-700 hover:from-sky-500 hover:via-blue-500 hover:to-indigo-600 shadow-sky-950/70 hover:shadow-sky-500/25 active:scale-[0.99] disabled:opacity-50"
+                  className="w-full relative group overflow-hidden rounded-2xl p-3 sm:p-3.5 text-white font-bold transition-all duration-200 cursor-pointer shadow-xl border border-sky-400/50 hover:border-sky-300 bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-700 hover:from-sky-500 hover:via-blue-500 hover:to-indigo-600 shadow-sky-900/20 dark:shadow-sky-950/70 hover:shadow-sky-500/25 active:scale-[0.99] disabled:opacity-50"
                   title="Ingreso institucional validando con el Controlador de Dominio de lamolina.edu.pe"
                 >
                   <div className="absolute inset-0 w-1/2 h-full bg-gradient-to-r from-transparent via-white/20 to-transparent -skew-x-12 -translate-x-full group-hover:translate-x-[300%] transition-transform duration-1000 ease-out pointer-events-none" />
@@ -397,7 +403,7 @@ export const LoginPage: React.FC = () => {
                       <div>
                         <div className="flex items-center space-x-2">
                           <span className="text-xs sm:text-sm font-extrabold tracking-tight">Ingresar con Directorio Activo</span>
-                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-400/25 text-emerald-200 border border-emerald-300/40">
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-400/25 text-emerald-100 border border-emerald-300/40">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1 animate-pulse" />
                             EN LÍNEA
                           </span>
@@ -421,8 +427,8 @@ export const LoginPage: React.FC = () => {
                 </button>
 
                 {/* Enlace alternativo a Registrarme */}
-                <div className="text-center pt-2 border-t border-slate-800 space-y-2">
-                  <p className="text-xs text-slate-400">
+                <div className="text-center pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
                     ¿No cuentas con usuario o acceso en el Directorio Activo?{' '}
                     <button
                       type="button"
@@ -430,31 +436,31 @@ export const LoginPage: React.FC = () => {
                         setAuthMode('register');
                         setError(null);
                       }}
-                      className="text-emerald-400 hover:text-emerald-300 font-bold underline underline-offset-4 cursor-pointer ml-1"
+                      className="text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300 font-bold underline underline-offset-4 cursor-pointer ml-1"
                     >
                       Solicita tu registro aquí
                     </button>
                   </p>
 
-                  <div className="flex items-center justify-center space-x-3 text-[11px] text-slate-400 pt-0.5">
+                  <div className="flex items-center justify-center space-x-3 text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
                     <a
                       href="/manual/manual_mda.pdf"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="hover:text-sky-300 font-semibold flex items-center space-x-1 cursor-pointer transition-colors"
+                      className="hover:text-sky-600 dark:hover:text-sky-300 font-semibold flex items-center space-x-1 cursor-pointer transition-colors"
                       title="Abrir Manual de Usuario en nueva pestaña"
                     >
-                      <BookOpen className="w-3 h-3 text-sky-400" />
+                      <BookOpen className="w-3 h-3 text-sky-600 dark:text-sky-400" />
                       <span>Manual PDF</span>
                       <ExternalLink className="w-2.5 h-2.5 opacity-70" />
                     </a>
-                    <span className="text-slate-600">•</span>
+                    <span className="text-slate-300 dark:text-slate-600">•</span>
                     <button
                       type="button"
                       onClick={() => setIsVideoModalOpen(true)}
-                      className="hover:text-emerald-300 font-semibold flex items-center space-x-1 cursor-pointer transition-colors"
+                      className="hover:text-emerald-600 dark:hover:text-emerald-300 font-semibold flex items-center space-x-1 cursor-pointer transition-colors"
                     >
-                      <Play className="w-3 h-3 text-emerald-400 fill-emerald-400" />
+                      <Play className="w-3 h-3 text-emerald-600 dark:text-emerald-400 fill-emerald-600 dark:fill-emerald-400" />
                       <span>Video Tutorial</span>
                     </button>
                   </div>
@@ -471,54 +477,54 @@ export const LoginPage: React.FC = () => {
               {registerSuccessData ? (
                 /* Pantalla de Confirmación Exitosa */
                 <div className="py-4 text-center space-y-4 animate-in fade-in duration-300">
-                  <div className="w-16 h-16 rounded-3xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 mx-auto flex items-center justify-center shadow-lg shadow-emerald-950/50">
+                  <div className="w-16 h-16 rounded-3xl bg-emerald-100 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-500/40 mx-auto flex items-center justify-center shadow-lg shadow-emerald-900/10 dark:shadow-emerald-950/50">
                     <CheckCircle2 className="w-9 h-9" />
                   </div>
 
                   <div className="space-y-1">
-                    <h3 className="text-lg font-black text-white">
+                    <h3 className="text-lg font-black text-slate-900 dark:text-white">
                       ¡Solicitud de Registro Enviada con Éxito!
                     </h3>
-                    <p className="text-xs text-slate-300 max-w-md mx-auto leading-relaxed">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto leading-relaxed">
                       Se ha remitido tu ficha formal de registro al Área de{' '}
-                      <strong className="text-emerald-400">Redes y Telecomunicaciones (redes@lamolina.edu.pe)</strong>{' '}
+                      <strong className="text-emerald-700 dark:text-emerald-400">Redes y Telecomunicaciones (redes@lamolina.edu.pe)</strong>{' '}
                       para la creación de tu cuenta en el Directorio Activo de la UNALM.
                     </p>
                   </div>
 
                   {/* Resumen de Datos Enviados */}
-                  <div className="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 text-left text-xs space-y-2 font-mono">
-                    <div className="flex justify-between border-b border-slate-800 pb-1.5">
-                      <span className="text-slate-400 font-sans">Solicitante:</span>
-                      <span className="text-white font-bold">{registerSuccessData.nombreCompleto}</span>
+                  <div className="bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 text-left text-xs space-y-2 font-mono">
+                    <div className="flex justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                      <span className="text-slate-500 dark:text-slate-400 font-sans">Solicitante:</span>
+                      <span className="text-slate-900 dark:text-white font-bold">{registerSuccessData.nombreCompleto}</span>
                     </div>
-                    <div className="flex justify-between border-b border-slate-800 pb-1.5">
-                      <span className="text-slate-400 font-sans">DNI:</span>
-                      <span className="text-sky-300 font-bold">{registerSuccessData.dni}</span>
+                    <div className="flex justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                      <span className="text-slate-500 dark:text-slate-400 font-sans">DNI:</span>
+                      <span className="text-sky-700 dark:text-sky-300 font-bold">{registerSuccessData.dni}</span>
                     </div>
-                    <div className="flex justify-between border-b border-slate-800 pb-1.5">
-                      <span className="text-slate-400 font-sans">Condición:</span>
-                      <span className="text-amber-300 font-bold">{registerSuccessData.condicion}</span>
+                    <div className="flex justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                      <span className="text-slate-500 dark:text-slate-400 font-sans">Condición:</span>
+                      <span className="text-amber-700 dark:text-amber-300 font-bold">{registerSuccessData.condicion}</span>
                     </div>
-                    <div className="flex justify-between border-b border-slate-800 pb-1.5">
-                      <span className="text-slate-400 font-sans">Correo:</span>
-                      <span className="text-emerald-300">{registerSuccessData.email}</span>
+                    <div className="flex justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                      <span className="text-slate-500 dark:text-slate-400 font-sans">Correo:</span>
+                      <span className="text-emerald-700 dark:text-emerald-300">{registerSuccessData.email}</span>
                     </div>
-                    <div className="flex justify-between border-b border-slate-800 pb-1.5">
-                      <span className="text-slate-400 font-sans">Dependencia:</span>
-                      <span className="text-slate-200 truncate max-w-[200px]" title={registerSuccessData.facultadDependencia}>
+                    <div className="flex justify-between border-b border-slate-200 dark:border-slate-800 pb-1.5">
+                      <span className="text-slate-500 dark:text-slate-400 font-sans">Dependencia:</span>
+                      <span className="text-slate-800 dark:text-slate-200 truncate max-w-[200px]" title={registerSuccessData.facultadDependencia}>
                         {registerSuccessData.facultadDependencia}
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-400 font-sans">Celular:</span>
-                      <span className="text-slate-200">{registerSuccessData.celular}</span>
+                      <span className="text-slate-500 dark:text-slate-400 font-sans">Celular:</span>
+                      <span className="text-slate-800 dark:text-slate-200">{registerSuccessData.celular}</span>
                     </div>
                   </div>
 
-                  <div className="p-3 bg-blue-950/40 border border-blue-800/60 rounded-xl text-left text-[11px] text-blue-200 space-y-1">
+                  <div className="p-3 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 rounded-xl text-left text-[11px] text-blue-900 dark:text-blue-200 space-y-1">
                     <p className="font-bold">✉️ Notificación enviada a redes@lamolina.edu.pe:</p>
-                    <p className="text-slate-300">
+                    <p className="text-slate-700 dark:text-slate-300">
                       El Área de Redes procesará la creación de tu usuario institucional y te notificará tus credenciales a tu correo para que puedas ingresar de inmediato a la Mesa de Ayuda.
                     </p>
                   </div>
@@ -537,7 +543,7 @@ export const LoginPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={resetRegisterForm}
-                      className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition-colors cursor-pointer"
+                      className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold transition-colors cursor-pointer"
                     >
                       Nueva Solicitud
                     </button>
@@ -546,25 +552,25 @@ export const LoginPage: React.FC = () => {
               ) : (
                 /* Formulario de Solicitud de Registro */
                 <form className="space-y-3.5" onSubmit={handleRegisterSubmit}>
-                  <div className="p-3 bg-emerald-950/40 border border-emerald-800/60 rounded-2xl flex items-start space-x-3 text-xs text-emerald-200 mb-2">
+                  <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl flex items-start space-x-3 text-xs text-emerald-900 dark:text-emerald-200 mb-2">
                     <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5">
                       <UserPlus className="w-4 h-4" />
                     </div>
                     <div>
-                      <p className="font-bold text-white text-[12px]">Solicitud de Registro en Directorio Activo</p>
-                      <p className="text-[11px] text-emerald-300 leading-snug mt-0.5">
-                        Completa tus datos. Se enviará un aviso formal a <strong className="text-white">redes@lamolina.edu.pe</strong> para la creación de tu cuenta institucional.
+                      <p className="font-bold text-emerald-950 dark:text-white text-[12px]">Solicitud de Registro en Directorio Activo</p>
+                      <p className="text-[11px] text-emerald-800 dark:text-emerald-300 leading-snug mt-0.5">
+                        Completa tus datos. Se enviará un aviso formal a <strong className="text-emerald-950 dark:text-white">redes@lamolina.edu.pe</strong> para la creación de tu cuenta institucional.
                       </p>
                     </div>
                   </div>
 
                   {/* 1. Nombre y Apellidos Completo en un solo campo */}
                   <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       Nombres y Apellidos Completos *
                     </label>
                     <div className="relative rounded-xl shadow-xs">
-                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 dark:text-slate-500">
                         <User className="w-4 h-4" />
                       </div>
                       <input
@@ -573,7 +579,7 @@ export const LoginPage: React.FC = () => {
                         value={regNombreCompleto}
                         onChange={(e) => setRegNombreCompleto(e.target.value)}
                         placeholder="Ej: Juan Carlos Pérez Gómez"
-                        className="block w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-medium"
+                        className="block w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-medium"
                       />
                     </div>
                   </div>
@@ -581,7 +587,7 @@ export const LoginPage: React.FC = () => {
                   {/* 2. DNI y Condición de Contrato (en 2 columnas) */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-300 mb-1">
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                         DNI (Documento de Identidad) *
                       </label>
                       <input
@@ -591,18 +597,18 @@ export const LoginPage: React.FC = () => {
                         value={regDni}
                         onChange={(e) => setRegDni(e.target.value.replace(/\D/g, ''))}
                         placeholder="8 dígitos numéricos"
-                        className="block w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs font-mono placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-bold"
+                        className="block w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs font-mono placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-bold"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-slate-300 mb-1">
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                         Condición de Contrato / Vínculo *
                       </label>
                       <select
                         value={regCondicion}
                         onChange={(e) => setRegCondicion(e.target.value)}
-                        className="block w-full px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-semibold cursor-pointer"
+                        className="block w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-semibold cursor-pointer"
                       >
                         <option value="Locador de Servicios">Locador de Servicios</option>
                         <option value="FDA (Fundación para el Desarrollo Agrario)">FDA (Fundación para el Desarrollo Agrario)</option>
@@ -620,11 +626,11 @@ export const LoginPage: React.FC = () => {
 
                   {/* 3. Correo Institucional UNALM */}
                   <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       Correo Institucional UNALM (o correo de contacto) *
                     </label>
                     <div className="relative rounded-xl shadow-xs">
-                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+                      <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 dark:text-slate-500">
                         <Mail className="w-4 h-4" />
                       </div>
                       <input
@@ -633,34 +639,34 @@ export const LoginPage: React.FC = () => {
                         value={regEmail}
                         onChange={(e) => setRegEmail(e.target.value)}
                         placeholder="ej: usuario@lamolina.edu.pe"
-                        className="block w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-medium font-mono"
+                        className="block w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-medium font-mono"
                       />
                     </div>
-                    <p className="text-[10px] text-slate-400 mt-0.5">
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
                       A esta dirección se enviará la confirmación y las credenciales generadas por Redes.
                     </p>
                   </div>
 
                   {/* 4. Facultad, Dependencia o Unidad Orgánica */}
                   <div>
-                    <SearchableDependenciaSelect
-                      value={regDependencia}
-                      onChange={setRegDependencia}
-                      label="Facultad, Dependencia o Unidad Orgánica *"
-                      theme="dark"
-                      placeholder="Buscar facultad, oficina, dirección o departamento..."
-                      required
-                    />
+                      <SearchableDependenciaSelect
+                        value={regDependencia}
+                        onChange={setRegDependencia}
+                        label="Facultad, Dependencia o Unidad Orgánica *"
+                        theme={isDark ? 'dark' : 'light'}
+                        placeholder="Buscar facultad, oficina, dirección o departamento..."
+                        required
+                      />
                   </div>
 
                   {/* 5. Celular y Anexo Telefónico (en 2 columnas) */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-300 mb-1">
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                         Celular de Contacto *
                       </label>
                       <div className="relative rounded-xl shadow-xs">
-                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 dark:text-slate-500">
                           <Phone className="w-4 h-4" />
                         </div>
                         <input
@@ -670,17 +676,17 @@ export const LoginPage: React.FC = () => {
                           value={regCelular}
                           onChange={(e) => setRegCelular(e.target.value)}
                           placeholder="9 dígitos (ej: 998 877 665)"
-                          className="block w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-medium"
+                          className="block w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-medium"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-slate-300 mb-1">
+                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                         Anexo Telefónico (Opcional)
                       </label>
                       <div className="relative rounded-xl shadow-xs">
-                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
+                        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 dark:text-slate-500">
                           <PhoneCall className="w-4 h-4" />
                         </div>
                         <input
@@ -689,7 +695,7 @@ export const LoginPage: React.FC = () => {
                           value={regAnexo}
                           onChange={(e) => setRegAnexo(e.target.value.replace(/\D/g, ''))}
                           placeholder="Ej: 123"
-                          className="block w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-white text-xs placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-mono"
+                          className="block w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-mono"
                         />
                       </div>
                     </div>
@@ -700,7 +706,7 @@ export const LoginPage: React.FC = () => {
                     <button
                       type="submit"
                       disabled={loadingRegister}
-                      className="w-full relative group overflow-hidden rounded-2xl p-3 sm:p-3.5 text-white font-bold transition-all duration-200 cursor-pointer shadow-xl border border-emerald-400/50 hover:border-emerald-300 bg-gradient-to-r from-emerald-600 via-teal-600 to-green-700 hover:from-emerald-500 hover:via-teal-500 hover:to-green-600 shadow-emerald-950/70 hover:shadow-emerald-500/25 active:scale-[0.99] disabled:opacity-50"
+                      className="w-full relative group overflow-hidden rounded-2xl p-3 sm:p-3.5 text-white font-bold transition-all duration-200 cursor-pointer shadow-xl border border-emerald-400/50 hover:border-emerald-300 bg-gradient-to-r from-emerald-600 via-teal-600 to-green-700 hover:from-emerald-500 hover:via-teal-500 hover:to-green-600 shadow-emerald-900/20 dark:shadow-emerald-950/70 hover:shadow-emerald-500/25 active:scale-[0.99] disabled:opacity-50"
                     >
                       <div className="relative flex items-center justify-between">
                         <div className="flex items-center space-x-3 text-left">
@@ -729,8 +735,8 @@ export const LoginPage: React.FC = () => {
                       </div>
                     </button>
 
-                    <div className="text-center pt-1 border-t border-slate-800">
-                      <p className="text-xs text-slate-400">
+                    <div className="text-center pt-1 border-t border-slate-200 dark:border-slate-800">
+                      <p className="text-xs text-slate-600 dark:text-slate-400">
                         ¿Ya tienes una cuenta activa de red institucional?{' '}
                         <button
                           type="button"
@@ -738,7 +744,7 @@ export const LoginPage: React.FC = () => {
                             setAuthMode('login');
                             setError(null);
                           }}
-                          className="text-sky-400 hover:text-sky-300 font-bold underline underline-offset-4 cursor-pointer ml-1"
+                          className="text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300 font-bold underline underline-offset-4 cursor-pointer ml-1"
                         >
                           Inicia sesión aquí
                         </button>
@@ -753,72 +759,60 @@ export const LoginPage: React.FC = () => {
 
         {/* Centro de Inducción & Recursos Multimedia */}
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5 relative z-20">
-          {/* Card 1: Manual de Usuario (PDF) - Apertura en nueva pestaña limpia */}
+          {/* Card 1: Manual de Usuario (PDF) */}
           <a
             href="/manual/manual_mda.pdf"
             target="_blank"
             rel="noopener noreferrer"
-            className="group relative flex items-center p-3 rounded-2xl bg-slate-950/70 hover:bg-slate-900/90 border border-slate-800/80 hover:border-sky-500/50 shadow-lg shadow-black/25 backdrop-blur-md transition-all duration-200 text-left hover:scale-[1.01] cursor-pointer"
-            title="Abrir Guía Oficial PDF en pestaña limpia"
+            className="group relative flex items-center w-full p-3.5 rounded-2xl bg-white/95 hover:bg-white dark:bg-slate-900/90 dark:hover:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-500/50 shadow-lg shadow-slate-900/5 dark:shadow-black/25 transition-all duration-200 text-left hover:-translate-y-0.5 cursor-pointer"
+            title="Abrir Manual de Usuario en nueva pestaña"
           >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500/20 to-blue-600/10 border border-sky-500/30 flex items-center justify-center shrink-0 mr-3 text-sky-400 group-hover:scale-105 group-hover:bg-sky-500/30 transition-all">
-              <FileText className="w-5 h-5 text-sky-400 group-hover:text-sky-300" />
+            <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/30 flex items-center justify-center shrink-0 mr-3 text-sky-600 dark:text-sky-400 transition-colors">
+              <FileText className="w-5 h-5" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center space-x-1.5">
-                <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30">
-                  Guía Oficial PDF
-                </span>
-                <span className="text-[9px] font-semibold text-sky-400 flex items-center space-x-0.5">
-                  <span>Nueva pestaña</span>
-                  <ExternalLink className="w-2.5 h-2.5" />
-                </span>
-              </div>
-              <p className="text-xs font-bold text-slate-200 group-hover:text-white mt-0.5 truncate">
+              <p className="text-xs font-extrabold text-slate-900 dark:text-slate-100 truncate">
                 Manual de Usuario
               </p>
-              <p className="text-[10px] text-slate-400 leading-tight line-clamp-1">
-                Visualizar paso a paso ilustrado
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                Visualizar paso a paso cómo crear un ticket
               </p>
             </div>
-            <span className="ml-1 text-slate-500 group-hover:text-sky-400 transition-colors">
+            <span className="ml-2 text-slate-400 dark:text-slate-500 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors shrink-0">
               <ArrowRight className="w-4 h-4" />
             </span>
           </a>
 
-          {/* Card 2: Video Tutorial (HD) */}
+          {/* Card 2: Video Tutorial */}
           <button
             type="button"
             onClick={() => setIsVideoModalOpen(true)}
-            className="group relative flex items-center p-3 rounded-2xl bg-slate-950/70 hover:bg-slate-900/90 border border-slate-800/80 hover:border-emerald-500/50 shadow-lg shadow-black/25 backdrop-blur-md transition-all duration-200 text-left hover:scale-[1.01] cursor-pointer"
+            className="group relative flex items-center w-full p-3.5 rounded-2xl bg-white/95 hover:bg-white dark:bg-slate-900/90 dark:hover:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-emerald-400 dark:hover:border-emerald-500/50 shadow-lg shadow-slate-900/5 dark:shadow-black/25 transition-all duration-200 text-left text-slate-900 dark:text-slate-100 hover:-translate-y-0.5 cursor-pointer"
+            title="Ver Video Tutorial del sistema"
           >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500/20 to-teal-600/10 border border-emerald-500/30 flex items-center justify-center shrink-0 mr-3 text-emerald-400 group-hover:scale-105 group-hover:bg-emerald-500/30 transition-all">
-              <Play className="w-5 h-5 text-emerald-400 fill-emerald-400/80 group-hover:scale-105 transition-transform" />
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 flex items-center justify-center shrink-0 mr-3 text-emerald-600 dark:text-emerald-400 transition-colors">
+              <Play className="w-5 h-5 fill-emerald-600/80 dark:fill-emerald-400/80" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="flex items-center space-x-1.5">
-                <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center space-x-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Tutorial HD</span>
-                </span>
-              </div>
-              <p className="text-xs font-bold text-slate-200 group-hover:text-white mt-0.5 truncate">
+              <p className="text-xs font-extrabold text-slate-900 dark:text-slate-100 truncate">
                 Video Tutorial
               </p>
-              <p className="text-[10px] text-slate-400 leading-tight line-clamp-1">
-                Aprende a usar el sistema en video
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">
+                Aprende a usar el sistema paso a paso
               </p>
             </div>
-            <span className="ml-1 text-slate-500 group-hover:text-emerald-400 transition-colors">
+            <span className="ml-2 text-slate-400 dark:text-slate-500 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors shrink-0">
               <ArrowRight className="w-4 h-4" />
             </span>
           </button>
         </div>
 
         {/* Clean Institutional Footer */}
-        <p className="mt-4 pb-6 text-center text-[11px] text-slate-400/80 font-medium relative z-10">
-          Universidad Nacional Agraria La Molina • Mesa de Ayuda Institucional
-        </p>
+        <div className="mt-4 pb-6 text-center relative z-10">
+          <p className="inline-block px-4 py-1.5 rounded-full bg-white/85 dark:bg-slate-900/75 border border-slate-200/80 dark:border-slate-800/80 backdrop-blur-md text-[11px] text-slate-700 dark:text-slate-300 font-semibold shadow-xs">
+            Universidad Nacional Agraria La Molina • Mesa de Ayuda Institucional
+          </p>
+        </div>
       </div>
 
       {/* Experiencia de Bienvenida Armoniosa & Entrada Satisfactoria al Sistema */}

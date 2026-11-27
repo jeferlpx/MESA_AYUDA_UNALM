@@ -160,9 +160,10 @@ export const PriorityBadge: React.FC<PriorityBadgeProps> = ({ priority }) => {
 
 interface UrgencyBadgeProps {
   urgency: TicketUrgency | string;
+  prefix?: string;
 }
 
-export const UrgencyBadge: React.FC<UrgencyBadgeProps> = ({ urgency }) => {
+export const UrgencyBadge: React.FC<UrgencyBadgeProps> = ({ urgency, prefix }) => {
   const styles: Record<string, { bg: string; border: string; text: string; label: string }> = {
     BAJA: {
       bg: 'bg-emerald-50/80 dark:bg-emerald-950/40',
@@ -196,40 +197,42 @@ export const UrgencyBadge: React.FC<UrgencyBadgeProps> = ({ urgency }) => {
     <span
       className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border transition-colors duration-150 ${current.bg} ${current.border} ${current.text}`}
     >
-      {current.label}
+      {prefix ? <span className="opacity-75 mr-1 font-medium">{prefix}</span> : null}
+      <span>{current.label}</span>
     </span>
   );
 };
 
 interface ComplexityBadgeProps {
   complexity?: TicketComplejidad | string;
+  prefix?: string;
 }
 
-export const ComplexityBadge: React.FC<ComplexityBadgeProps> = ({ complexity = 'BAJA' }) => {
+export const ComplexityBadge: React.FC<ComplexityBadgeProps> = ({ complexity = 'BAJA', prefix = 'Complejidad:' }) => {
   const styles: Record<string, { bg: string; border: string; text: string; label: string }> = {
     BAJA: {
       bg: 'bg-slate-100/80 dark:bg-slate-800/80',
       border: 'border-slate-300/80 dark:border-slate-700',
       text: 'text-slate-700 dark:text-slate-300',
-      label: 'Complejidad: Baja',
+      label: 'Baja',
     },
     MEDIA: {
       bg: 'bg-sky-50/90 dark:bg-sky-950/40',
       border: 'border-sky-300/80 dark:border-sky-700/60',
       text: 'text-sky-800 dark:text-sky-300',
-      label: 'Complejidad: Media',
+      label: 'Media',
     },
     ALTA: {
       bg: 'bg-purple-50/90 dark:bg-purple-950/40',
       border: 'border-purple-300/80 dark:border-purple-700/60',
       text: 'text-purple-800 dark:text-purple-300 font-semibold',
-      label: 'Complejidad: Alta',
+      label: 'Alta',
     },
     COMPLEJA: {
       bg: 'bg-rose-50/90 dark:bg-rose-950/50',
       border: 'border-rose-300/90 dark:border-rose-700',
       text: 'text-rose-800 dark:text-rose-300 font-bold',
-      label: 'Complejidad: Crítica',
+      label: 'Crítica',
     },
   };
 
@@ -239,7 +242,8 @@ export const ComplexityBadge: React.FC<ComplexityBadgeProps> = ({ complexity = '
     <span
       className={`inline-flex items-center px-2.5 py-0.5 rounded-lg text-[11px] font-medium border transition-colors duration-150 ${current.bg} ${current.border} ${current.text}`}
     >
-      {current.label}
+      {prefix ? <span className="opacity-75 mr-1">{prefix}</span> : null}
+      <span className="font-semibold">{current.label}</span>
     </span>
   );
 };

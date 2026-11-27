@@ -2,8 +2,25 @@ import nodemailer from 'nodemailer';
 import { env } from '../config/env';
 
 /**
+ * Escapa caracteres HTML para prevenir HTML/CSS injection en correos electrónicos.
+ */
+function esc(val: unknown): string {
+  if (val === undefined || val === null) return '';
+  return String(val)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function cleanHeader(val: string): string {
+  return String(val || '').replace(/[\r\n\0]+/g, ' ').trim();
+}
+
+/**
  * Servicio de Notificaciones por Correo Electrónico para la Mesa de Ayuda OTIC UNALM
- * Dispara notificaciones HTML automáticas en cada fase del ciclo de vida ITIL del ticket.
+ * Dispara notificaciones HTML automáticas en cada fase del ciclo de vida del ticket.
  * Cuenta con modo resiliente (si no hay credenciales SMTP configuradas, simula el envío sin interrumpir el flujo).
  */
 export class EmailService {
@@ -58,13 +75,13 @@ export class EmailService {
     try {
       await transporter.sendMail({
         from: env.SMTP_FROM,
-        to: options.to,
-        subject: options.subject,
+        to: cleanHeader(options.to),
+        subject: cleanHeader(options.subject),
         html: options.html,
       });
-      console.log(`[EmailService OK] Correo enviado exitosamente a: ${options.to} | Asunto: ${options.subject}`);
+      console.log(`[EmailService OK] Correo enviado exitosamente a: ${cleanHeader(options.to)} | Asunto: ${cleanHeader(options.subject)}`);
     } catch (error: any) {
-      console.error(`[EmailService ERROR] No se pudo enviar correo a ${options.to}:`, error.message);
+      console.error(`[EmailService ERROR] No se pudo enviar correo a ${cleanHeader(options.to)}:`, error.message);
     }
   }
 
@@ -127,7 +144,7 @@ export class EmailService {
           <tr>
             <td style="background-color: #f1f5f9; padding: 20px 24px; text-align: center; border-top: 1px solid #e2e8f0; font-size: 11px; color: #64748b;">
               <p style="margin: 0; font-weight: 600;">Oficina de Tecnologías de la Información (OTIC)</p>
-              <p style="margin: 4px 0 0 0;">Universidad Nacional Agraria La Molina • Sistema ITIL v4</p>
+              <p style="margin: 4px 0 0 0;">Universidad Nacional Agraria La Molina • Mesa de Ayuda</p>
               <p style="margin: 8px 0 0 0; font-size: 10px; color: #94a3b8;">Este es un mensaje automático de notificación institucional, por favor no responda a este correo.</p>
             </td>
           </tr>
@@ -145,7 +162,7 @@ export class EmailService {
 
     // A. Correo para el Solicitante (Confirmación de recepción con código correlativo)
     const htmlSolicitante = this.renderEmailTemplate({
-      headerTitle: `¡Hola, ${solicitante.nombres}!`,
+      headerTitle: `¡Hola, ${esc(solicitante.nombres)}!`,
       headerSubtitle: 'Confirmación de Solicitud Registrada',
       contentHtml: `
         <p style="font-size: 13px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">
@@ -156,23 +173,23 @@ export class EmailService {
           <table width="100%" style="font-size: 13px;">
             <tr>
               <td style="color: #64748b; padding-bottom: 8px; width: 35%;">Código Ticket:</td>
-              <td style="font-weight: 800; color: #15803d; font-family: monospace; font-size: 14px; padding-bottom: 8px;">${ticket.codigo_correlativo}</td>
+              <td style="font-weight: 800; color: #15803d; font-family: monospace; font-size: 14px; padding-bottom: 8px;">${esc(ticket.codigo_correlativo)}</td>
             </tr>
             <tr>
               <td style="color: #64748b; padding-bottom: 8px;">Asunto:</td>
-              <td style="font-weight: 700; color: #0f172a; padding-bottom: 8px;">${ticket.titulo}</td>
+              <td style="font-weight: 700; color: #0f172a; padding-bottom: 8px;">${esc(ticket.titulo)}</td>
             </tr>
             <tr>
               <td style="color: #64748b; padding-bottom: 8px;">Servicio OTIC:</td>
-              <td style="font-weight: 600; color: #334155; padding-bottom: 8px;">${ticket.categoria_nombre || 'Servicio Técnico'}</td>
+              <td style="font-weight: 600; color: #334155; padding-bottom: 8px;">${esc(ticket.categoria_nombre || 'Servicio Técnico')}</td>
             </tr>
             <tr>
               <td style="color: #64748b; padding-bottom: 8px;">Urgencia:</td>
-              <td style="font-weight: 700; color: #b45309; padding-bottom: 8px;">${ticket.urgencia || 'MEDIA'}</td>
+              <td style="font-weight: 700; color: #b45309; padding-bottom: 8px;">${esc(ticket.urgencia || 'MEDIA')}</td>
             </tr>
             <tr>
               <td style="color: #64748b; vertical-align: top;">Descripción:</td>
-              <td style="color: #475569; font-style: italic; vertical-align: top;">"${ticket.descripcion}"</td>
+              <td style="color: #475569; font-style: italic; vertical-align: top;">"${esc(ticket.descripcion)}"</td>
             </tr>
           </table>
         </div>
@@ -198,23 +215,23 @@ export class EmailService {
           <table width="100%" style="font-size: 13px;">
             <tr>
               <td style="color: #854d0e; padding-bottom: 8px; width: 35%;">Correlativo:</td>
-              <td style="font-weight: 800; color: #a16207; font-family: monospace; font-size: 14px; padding-bottom: 8px;">${ticket.codigo_correlativo}</td>
+              <td style="font-weight: 800; color: #a16207; font-family: monospace; font-size: 14px; padding-bottom: 8px;">${esc(ticket.codigo_correlativo)}</td>
             </tr>
             <tr>
               <td style="color: #854d0e; padding-bottom: 8px;">Solicitante:</td>
-              <td style="font-weight: 700; color: #0f172a; padding-bottom: 8px;">${solicitante.nombres} ${solicitante.apellidos}</td>
+              <td style="font-weight: 700; color: #0f172a; padding-bottom: 8px;">${esc(solicitante.nombres)} ${esc(solicitante.apellidos)}</td>
             </tr>
             <tr>
               <td style="color: #854d0e; padding-bottom: 8px;">Dependencia:</td>
-              <td style="font-weight: 600; color: #334155; padding-bottom: 8px;">${solicitante.facultadDependencia || 'UNALM'}</td>
+              <td style="font-weight: 600; color: #334155; padding-bottom: 8px;">${esc(solicitante.facultadDependencia || 'UNALM')}</td>
             </tr>
             <tr>
               <td style="color: #854d0e; padding-bottom: 8px;">Asunto:</td>
-              <td style="font-weight: 700; color: #0f172a; padding-bottom: 8px;">${ticket.titulo}</td>
+              <td style="font-weight: 700; color: #0f172a; padding-bottom: 8px;">${esc(ticket.titulo)}</td>
             </tr>
             <tr>
               <td style="color: #854d0e; vertical-align: top;">Urgencia:</td>
-              <td style="font-weight: 800; color: #dc2626; vertical-align: top;">${ticket.urgencia || 'MEDIA'}</td>
+              <td style="font-weight: 800; color: #dc2626; vertical-align: top;">${esc(ticket.urgencia || 'MEDIA')}</td>
             </tr>
           </table>
         </div>
@@ -245,34 +262,34 @@ export class EmailService {
 
     // A. Correo para el Técnico Asignado
     const htmlTecnico = this.renderEmailTemplate({
-      headerTitle: `Estimado(a) ${tecnico.nombres},`,
+      headerTitle: `Estimado(a) ${esc(tecnico.nombres)},`,
       headerSubtitle: 'Nuevo Ticket Asignado para Atención',
       contentHtml: `
         <p style="font-size: 13px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">
-          Se te ha asignado el ticket <strong>${ticket.codigo_correlativo}</strong> para su atención y resolución técnica:
+          Se te ha asignado el ticket <strong>${esc(ticket.codigo_correlativo)}</strong> para su atención y resolución técnica:
         </p>
 
         <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 14px; padding: 18px; margin-bottom: 20px;">
           <table width="100%" style="font-size: 13px;">
             <tr>
               <td style="color: #166534; padding-bottom: 8px; width: 35%;">Código Ticket:</td>
-              <td style="font-weight: 800; color: #15803d; font-family: monospace; font-size: 14px; padding-bottom: 8px;">${ticket.codigo_correlativo}</td>
+              <td style="font-weight: 800; color: #15803d; font-family: monospace; font-size: 14px; padding-bottom: 8px;">${esc(ticket.codigo_correlativo)}</td>
             </tr>
             <tr>
               <td style="color: #166534; padding-bottom: 8px;">Solicitante:</td>
-              <td style="font-weight: 700; color: #0f172a; padding-bottom: 8px;">${solicitante.nombres} ${solicitante.apellidos} (${solicitante.facultadDependencia})</td>
+              <td style="font-weight: 700; color: #0f172a; padding-bottom: 8px;">${esc(solicitante.nombres)} ${esc(solicitante.apellidos)} (${esc(solicitante.facultadDependencia)})</td>
             </tr>
             <tr>
               <td style="color: #166534; padding-bottom: 8px;">Complejidad:</td>
-              <td style="font-weight: 800; color: #0369a1; padding-bottom: 8px;">${ticket.complejidad || 'BAJA'}</td>
+              <td style="font-weight: 800; color: #0369a1; padding-bottom: 8px;">${esc(ticket.complejidad || 'BAJA')}</td>
             </tr>
             <tr>
               <td style="color: #166534; padding-bottom: 8px;">Asunto:</td>
-              <td style="font-weight: 700; color: #0f172a; padding-bottom: 8px;">${ticket.titulo}</td>
+              <td style="font-weight: 700; color: #0f172a; padding-bottom: 8px;">${esc(ticket.titulo)}</td>
             </tr>
             <tr>
               <td style="color: #166534; vertical-align: top;">Descripción:</td>
-              <td style="color: #475569; font-style: italic; vertical-align: top;">"${ticket.descripcion}"</td>
+              <td style="color: #475569; font-style: italic; vertical-align: top;">"${esc(ticket.descripcion)}"</td>
             </tr>
           </table>
         </div>
@@ -287,22 +304,22 @@ export class EmailService {
       headerSubtitle: 'Actualización de Estado de Ticket',
       contentHtml: `
         <p style="font-size: 13px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">
-          Te informamos que tu ticket <strong>${ticket.codigo_correlativo}</strong> ha sido asignado a un especialista de la OTIC para su pronta atención:
+          Te informamos que tu ticket <strong>${esc(ticket.codigo_correlativo)}</strong> ha sido asignado a un especialista de la OTIC para su pronta atención:
         </p>
 
         <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px; margin-bottom: 20px;">
           <table width="100%" style="font-size: 13px;">
             <tr>
               <td style="color: #64748b; padding-bottom: 8px; width: 35%;">Especialista:</td>
-              <td style="font-weight: 800; color: #0f172a; font-size: 14px; padding-bottom: 8px;">${tecnico.nombres} ${tecnico.apellidos}</td>
+              <td style="font-weight: 800; color: #0f172a; font-size: 14px; padding-bottom: 8px;">${esc(tecnico.nombres)} ${esc(tecnico.apellidos)}</td>
             </tr>
             <tr>
               <td style="color: #64748b; padding-bottom: 8px;">Área / Dependencia:</td>
-              <td style="font-weight: 600; color: #334155; padding-bottom: 8px;">${tecnico.facultadDependencia || 'OTIC Soporte Especializado'}</td>
+              <td style="font-weight: 600; color: #334155; padding-bottom: 8px;">${esc(tecnico.facultadDependencia || 'OTIC Soporte Especializado')}</td>
             </tr>
             <tr>
               <td style="color: #64748b; padding-bottom: 8px;">Asunto:</td>
-              <td style="font-weight: 700; color: #0f172a; padding-bottom: 8px;">${ticket.titulo}</td>
+              <td style="font-weight: 700; color: #0f172a; padding-bottom: 8px;">${esc(ticket.titulo)}</td>
             </tr>
             <tr>
               <td style="color: #64748b;">Estado Actual:</td>
@@ -340,7 +357,7 @@ export class EmailService {
       headerSubtitle: 'Atención Técnica Finalizada',
       contentHtml: `
         <p style="font-size: 13px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">
-          El especialista de la OTIC ha reportado la solución satisfactoria de tu ticket <strong>${ticket.codigo_correlativo}</strong>:
+          El especialista de la OTIC ha reportado la solución satisfactoria de tu ticket <strong>${esc(ticket.codigo_correlativo)}</strong>:
         </p>
 
         <div style="background-color: #f0fdf4; border: 1px solid #86efac; border-radius: 14px; padding: 18px; margin-bottom: 20px;">
@@ -348,7 +365,7 @@ export class EmailService {
             Detalle de la Solución Técnica:
           </span>
           <p style="margin: 0; font-size: 13px; color: #14532d; font-weight: 500; line-height: 1.5; white-space: pre-wrap;">
-            "${solucionDetalle || 'Atención completada satisfactoriamente.'}"
+            "${esc(solucionDetalle || 'Atención completada satisfactoriamente.')}"
           </p>
         </div>
 
@@ -384,18 +401,18 @@ export class EmailService {
 
     const html = this.renderEmailTemplate({
       headerTitle: '⚠️ Ticket Reabierto por el Solicitante',
-      headerSubtitle: 'Alerta de Reapertura ITIL',
+      headerSubtitle: 'Alerta de Reapertura de Ticket',
       contentHtml: `
         <p style="font-size: 13px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">
-          El usuario solicitante ha reabierto el ticket <strong>${ticket.codigo_correlativo}</strong> indicando que el problema persiste:
+          El usuario solicitante ha reabierto el ticket <strong>${esc(ticket.codigo_correlativo)}</strong> indicando que el problema persiste:
         </p>
 
         <div style="background-color: #fff1f2; border: 1px solid #fecdd3; border-radius: 14px; padding: 18px; margin-bottom: 20px;">
           <p style="margin: 0 0 8px 0; font-size: 13px; font-weight: 700; color: #9f1239;">
-            Motivo indicado por ${solicitante.nombres} ${solicitante.apellidos}:
+            Motivo indicado por ${esc(solicitante.nombres)} ${esc(solicitante.apellidos)}:
           </p>
           <p style="margin: 0; font-size: 13px; color: #881337; font-style: italic;">
-            "${motivo}"
+            "${esc(motivo)}"
           </p>
         </div>
       `,
@@ -428,29 +445,29 @@ export class EmailService {
       headerSubtitle: 'Observación por Mesa de Ayuda OTIC',
       contentHtml: `
         <p style="font-size: 13px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">
-          Estimado(a) <strong>${solicitante.nombres} ${solicitante.apellidos}</strong>, tu requerimiento <strong>${ticket.codigo_correlativo}</strong> ha sido <strong>OBSERVADO</strong> por el equipo de Mesa de Ayuda antes de proceder con la asignación técnica.
+          Estimado(a) <strong>${esc(solicitante.nombres)} ${esc(solicitante.apellidos)}</strong>, tu requerimiento <strong>${esc(ticket.codigo_correlativo)}</strong> ha sido <strong>OBSERVADO</strong> por el equipo de Mesa de Ayuda antes de proceder con la asignación técnica.
         </p>
 
         <div style="background-color: #fffbeb; border: 1px solid #fef3c7; border-left: 4px solid #f59e0b; border-radius: 12px; padding: 18px; margin-bottom: 20px;">
           <h4 style="margin: 0 0 8px 0; color: #b45309; font-size: 14px; font-weight: 800;">
             ⚠️ Motivo de la Observación:
           </h4>
-          <p style="margin: 0; font-size: 13px; line-height: 1.6; color: #78350f; white-space: pre-wrap;">${justificacion}</p>
+          <p style="margin: 0; font-size: 13px; line-height: 1.6; color: #78350f; white-space: pre-wrap;">${esc(justificacion)}</p>
         </div>
 
         <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-bottom: 20px;">
           <table width="100%" style="font-size: 13px;">
             <tr>
               <td style="color: #64748b; padding-bottom: 6px; width: 35%;">Código Ticket:</td>
-              <td style="font-weight: 800; color: #0f172a; font-family: monospace;">${ticket.codigo_correlativo}</td>
+              <td style="font-weight: 800; color: #0f172a; font-family: monospace;">${esc(ticket.codigo_correlativo)}</td>
             </tr>
             <tr>
               <td style="color: #64748b; padding-bottom: 6px;">Asunto:</td>
-              <td style="font-weight: 700; color: #0f172a;">${ticket.titulo}</td>
+              <td style="font-weight: 700; color: #0f172a;">${esc(ticket.titulo)}</td>
             </tr>
             <tr>
               <td style="color: #64748b;">Observado por:</td>
-              <td style="font-weight: 600; color: #334155;">${observador.nombres} ${observador.apellidos} (Mesa de Ayuda)</td>
+              <td style="font-weight: 600; color: #334155;">${esc(observador.nombres)} ${esc(observador.apellidos)} (Mesa de Ayuda)</td>
             </tr>
           </table>
         </div>
@@ -535,7 +552,7 @@ export class EmailService {
                     Nombres y Apellidos Completos:
                   </td>
                   <td style="padding: 12px 16px; font-size: 13px; font-weight: 800; color: #0f172a; border-bottom: 1px solid #e2e8f0;">
-                    ${data.nombreCompleto}
+                    ${esc(data.nombreCompleto)}
                   </td>
                 </tr>
                 <tr>
@@ -543,7 +560,7 @@ export class EmailService {
                     DNI / Documento de Identidad:
                   </td>
                   <td style="padding: 12px 16px; font-size: 13px; font-weight: 800; color: #0f172a; font-family: monospace; border-bottom: 1px solid #e2e8f0;">
-                    ${data.dni}
+                    ${esc(data.dni)}
                   </td>
                 </tr>
                 <tr style="background-color: #f8fafc;">
@@ -552,7 +569,7 @@ export class EmailService {
                   </td>
                   <td style="padding: 12px 16px; font-size: 12px; font-weight: 700; color: #0369a1; border-bottom: 1px solid #e2e8f0;">
                     <span style="background-color: #e0f2fe; padding: 3px 10px; border-radius: 12px; border: 1px solid #bae6fd;">
-                      ${data.condicion}
+                      ${esc(data.condicion)}
                     </span>
                   </td>
                 </tr>
@@ -561,7 +578,7 @@ export class EmailService {
                     Correo Institucional UNALM:
                   </td>
                   <td style="padding: 12px 16px; font-size: 13px; font-weight: 700; color: #15803d; font-family: monospace; border-bottom: 1px solid #e2e8f0;">
-                    ${data.email}
+                    ${esc(data.email)}
                   </td>
                 </tr>
                 <tr style="background-color: #f8fafc;">
@@ -569,7 +586,7 @@ export class EmailService {
                     Facultad, Dependencia u Orgánica:
                   </td>
                   <td style="padding: 12px 16px; font-size: 13px; font-weight: 700; color: #0f172a; border-bottom: 1px solid #e2e8f0;">
-                    ${data.facultadDependencia}
+                    ${esc(data.facultadDependencia)}
                   </td>
                 </tr>
                 <tr>
@@ -577,7 +594,7 @@ export class EmailService {
                     Celular de Contacto:
                   </td>
                   <td style="padding: 12px 16px; font-size: 13px; font-weight: 800; color: #0f172a; border-bottom: 1px solid #e2e8f0;">
-                    📱 ${data.celular}
+                    📱 ${esc(data.celular)}
                   </td>
                 </tr>
                 <tr style="background-color: #f8fafc;">
@@ -585,7 +602,7 @@ export class EmailService {
                     Anexo Telefónico:
                   </td>
                   <td style="padding: 12px 16px; font-size: 12px; font-weight: 600; color: #334155; border-bottom: 1px solid #e2e8f0;">
-                    ${data.anexo ? `☎️ Anexo ${data.anexo}` : '— (No especificado)'}
+                    ${data.anexo ? `☎️ Anexo ${esc(data.anexo)}` : '— (No especificado)'}
                   </td>
                 </tr>
                 <tr>
@@ -631,7 +648,7 @@ export class EmailService {
         headerSubtitle: 'Confirmación de Solicitud de Cuenta UNALM',
         contentHtml: `
           <p style="font-size: 13px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">
-            Estimado(a) <strong>${data.nombreCompleto}</strong>:
+            Estimado(a) <strong>${esc(data.nombreCompleto)}</strong>:
           </p>
           <p style="font-size: 13px; line-height: 1.6; color: #334155; margin: 0 0 16px 0;">
             Tu solicitud de registro para la creación de cuenta en el <strong>Directorio Activo de la UNALM</strong> ha sido enviada exitosamente al Área de <strong>Redes y Telecomunicaciones (${destinoRedes})</strong>.
@@ -641,19 +658,19 @@ export class EmailService {
             <table width="100%" style="font-size: 12px;">
               <tr>
                 <td style="color: #64748b; padding-bottom: 4px; width: 40%;">DNI:</td>
-                <td style="font-weight: 700; color: #0f172a;">${data.dni}</td>
+                <td style="font-weight: 700; color: #0f172a;">${esc(data.dni)}</td>
               </tr>
               <tr>
                 <td style="color: #64748b; padding-bottom: 4px;">Condición:</td>
-                <td style="font-weight: 700; color: #0f172a;">${data.condicion}</td>
+                <td style="font-weight: 700; color: #0f172a;">${esc(data.condicion)}</td>
               </tr>
               <tr>
                 <td style="color: #64748b; padding-bottom: 4px;">Dependencia:</td>
-                <td style="font-weight: 700; color: #0f172a;">${data.facultadDependencia}</td>
+                <td style="font-weight: 700; color: #0f172a;">${esc(data.facultadDependencia)}</td>
               </tr>
               <tr>
                 <td style="color: #64748b;">Celular:</td>
-                <td style="font-weight: 700; color: #0f172a;">${data.celular}</td>
+                <td style="font-weight: 700; color: #0f172a;">${esc(data.celular)}</td>
               </tr>
             </table>
           </div>
