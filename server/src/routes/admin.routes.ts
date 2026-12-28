@@ -58,6 +58,12 @@ router.patch(
   AdminController.updateADRequestStatus
 );
 
+router.post(
+  '/ad-requests/:id/resend',
+  authorizeRoles('ADMIN', 'SUPERVISOR'),
+  AdminController.resendADRequest
+);
+
 // Explorador FileServer estilo Windows con CRUD + Telemetría de espacio (Exclusivo Admin General)
 const handleFileServerUpload = (req: Request, res: Response, next: NextFunction) => {
   uploadMiddleware.any()(req, res, (err: any) => {

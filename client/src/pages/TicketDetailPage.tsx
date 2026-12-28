@@ -921,7 +921,8 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
           <TicketTimeline
             status={ticket.estado}
             fechaApertura={ticket.fecha_apertura}
-            fechaPrimeraRespuesta={ticket.fecha_primera_respuesta}
+            fechaPrimeraRespuesta={ticket.fecha_asignacion || ticket.fecha_primera_respuesta}
+            fechaRevisionTecnico={ticket.fecha_revision_tecnico}
             fechaResolucion={ticket.fecha_resolucion}
           />
         </div>

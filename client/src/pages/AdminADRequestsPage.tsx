@@ -25,11 +25,37 @@ import {
   FileText,
   Loader2,
   Check,
+  Send,
+  ShieldAlert,
 } from 'lucide-react';
+
+interface ADMatchUser {
+  id: number;
+  nombres: string;
+  apellidos: string;
+  email: string;
+  ad_username?: string | null;
+  facultad_dependencia?: string | null;
+  cargo?: string | null;
+  telefono?: string | null;
+  anexo?: string | null;
+  estado: string;
+  fecha_registro_ad?: string | null;
+}
+
+interface ADMatchInfo {
+  matchType: 'EXACTA_CORREO' | 'EXACTA_NOMBRE' | 'PARCIAL_NOMBRE';
+  score: number;
+  user: ADMatchUser;
+}
+
+interface SolicitudADEnriched extends SolicitudCuentaAD {
+  ad_match?: ADMatchInfo | null;
+}
 
 export const AdminADRequestsPage: React.FC = () => {
   const toast = useToast();
-  const [requests, setRequests] = useState<SolicitudCuentaAD[]>([]);
+  const [requests, setRequests] = useState<SolicitudADEnriched[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [search, setSearch] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'TODOS' | 'PENDIENTE' | 'CREADO' | 'RECHAZADO'>('TODOS');
@@ -37,7 +63,7 @@ export const AdminADRequestsPage: React.FC = () => {
   const itemsPerPage = 10;
 
   // Detail Modal
-  const [selectedRequest, setSelectedRequest] = useState<SolicitudCuentaAD | null>(null);
+  const [selectedRequest, setSelectedRequest] = useState<SolicitudADEnriched | null>(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
 
@@ -46,6 +72,35 @@ export const AdminADRequestsPage: React.FC = () => {
   const [targetStatus, setTargetStatus] = useState<'PENDIENTE' | 'CREADO' | 'RECHAZADO'>('CREADO');
   const [observacion, setObservacion] = useState<string>('');
   const [submittingStatus, setSubmittingStatus] = useState<boolean>(false);
+
+  // Resend Urgent Modal
+  const [resendTarget, setResendTarget] = useState<SolicitudADEnriched | null>(null);
+  const [resendNote, setResendNote] = useState<string>('');
+  const [resending, setResending] = useState<boolean>(false);
+
+  const handleConfirmResend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resendTarget) return;
+    try {
+      setResending(true);
+      const res = await api.resendADRequest(resendTarget.id, {
+        urgente: true,
+        nota: resendNote.trim() || undefined,
+      });
+      if (res.success) {
+        toast.success(res.message || 'Solicitud reenviada con prioridad urgente');
+        setResendTarget(null);
+        setResendNote('');
+        loadData();
+      } else {
+        toast.error(res.message || 'No se pudo reenviar la solicitud');
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Error al reenviar solicitud');
+    } finally {
+      setResending(false);
+    }
+  };
 
   const loadData = async () => {
     try {
@@ -89,7 +144,9 @@ export const AdminADRequestsPage: React.FC = () => {
     const pendientes = requests.filter((r) => r.estado === 'PENDIENTE').length;
     const creados = requests.filter((r) => r.estado === 'CREADO').length;
     const rechazados = requests.filter((r) => r.estado === 'RECHAZADO').length;
-    return { total, pendientes, creados, rechazados };
+    const enAd = requests.filter((r) => Boolean(r.ad_match)).length;
+    const pendientesEnAd = requests.filter((r) => r.estado === 'PENDIENTE' && Boolean(r.ad_match)).length;
+    return { total, pendientes, creados, rechazados, enAd, pendientesEnAd };
   }, [requests]);
 
   // Export to CSV
@@ -373,6 +430,29 @@ export const AdminADRequestsPage: React.FC = () => {
                             <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400 block">
                               #{r.id} • DNI: {r.dni}
                             </span>
+                            {r.ad_match ? (
+                              <span
+                                className={`inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-md text-[9px] font-black border ${
+                                  r.ad_match.matchType === 'PARCIAL_NOMBRE'
+                                    ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 border-sky-200 dark:border-sky-800'
+                                    : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                                }`}
+                                title={`Coincidencia con ${r.ad_match.user.nombres} ${r.ad_match.user.apellidos} (${r.ad_match.user.email})`}
+                              >
+                                <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />
+                                <span>
+                                  {r.ad_match.matchType === 'EXACTA_CORREO'
+                                    ? 'En A.D. (Correo)'
+                                    : r.ad_match.matchType === 'EXACTA_NOMBRE'
+                                      ? 'En A.D. (Nombre)'
+                                      : `Posible A.D. (${r.ad_match.score}%)`}
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                                Sin ubicar en A.D.
+                              </span>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -450,6 +530,17 @@ export const AdminADRequestsPage: React.FC = () => {
 
                           {r.estado === 'PENDIENTE' && (
                             <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setResendTarget(r);
+                                  setResendNote('');
+                                }}
+                                title="Reenviar solicitud urgente a redes@lamolina.edu.pe"
+                                className="p-1 text-sky-700 dark:text-sky-300 bg-sky-50 hover:bg-sky-100 dark:bg-sky-950/50 dark:hover:bg-sky-900/50 rounded-lg transition-colors cursor-pointer"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => handleOpenStatusModal(r, 'CREADO')}
@@ -642,20 +733,84 @@ export const AdminADRequestsPage: React.FC = () => {
               )}
             </div>
 
+            {/* Comparativo Inteligente: Cómo llegó vs Cómo figura en A.D. */}
+            {selectedRequest.ad_match ? (
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50/90 to-sky-50/60 dark:from-emerald-950/40 dark:to-sky-950/30 border border-emerald-300/80 dark:border-emerald-800/70 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <span className="text-xs font-black text-emerald-900 dark:text-emerald-200 uppercase tracking-wide">
+                      Comparativo: Solicitud vs Directorio Activo (A.D.)
+                    </span>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-600 text-white">
+                    {selectedRequest.ad_match.matchType === 'EXACTA_CORREO'
+                      ? 'Coincidencia Exacta (Correo)'
+                      : selectedRequest.ad_match.matchType === 'EXACTA_NOMBRE'
+                        ? 'Coincidencia Exacta (Nombre)'
+                        : `Coincidencia por Nombre (${selectedRequest.ad_match.score}%)`}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
+                  <div className="p-3 rounded-xl bg-white/90 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 space-y-1">
+                    <span className="text-[10px] font-black uppercase text-slate-500 block">Cómo llegó en la solicitud</span>
+                    <p><strong className="text-slate-700 dark:text-slate-200">Nombre:</strong> {selectedRequest.nombre_completo}</p>
+                    <p><strong className="text-slate-700 dark:text-slate-200">Correo:</strong> {selectedRequest.email}</p>
+                    <p><strong className="text-slate-700 dark:text-slate-200">Dependencia:</strong> {selectedRequest.facultad_dependencia}</p>
+                    <p><strong className="text-slate-700 dark:text-slate-200">Condición:</strong> {selectedRequest.condicion}</p>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 space-y-1">
+                    <span className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300 block">Cómo está en A.D. / Sistema</span>
+                    <p><strong className="text-slate-700 dark:text-slate-200">Nombre:</strong> {selectedRequest.ad_match.user.nombres} {selectedRequest.ad_match.user.apellidos}</p>
+                    <p><strong className="text-slate-700 dark:text-slate-200">Correo:</strong> <span className="font-mono">{selectedRequest.ad_match.user.email}</span></p>
+                    <p><strong className="text-slate-700 dark:text-slate-200">Usuario A.D.:</strong> <span className="font-mono font-bold text-sky-700 dark:text-sky-300">{selectedRequest.ad_match.user.ad_username || selectedRequest.ad_match.user.email.split('@')[0]}</span></p>
+                    <p><strong className="text-slate-700 dark:text-slate-200">Dependencia:</strong> {selectedRequest.ad_match.user.facultad_dependencia || '—'}</p>
+                    <p><strong className="text-slate-700 dark:text-slate-200">Estado:</strong> {selectedRequest.ad_match.user.estado}</p>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="p-3.5 rounded-2xl bg-amber-50/80 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/70 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+                <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold">Aún no se encuentra coincidencia en el Directorio Activo sincronizado.</p>
+                  <p className="text-[11px] opacity-90 mt-0.5">
+                    Si el usuario te solicitó agilizar su alta, puedes usar el botón <strong>Reenviar Solicitud Urgente</strong> para volver a notificar a <code className="font-mono">redes@lamolina.edu.pe</code>.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Acciones del Modal */}
             <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  copyToClipboard(
-                    `SOLICITUD ALTA CUENTA AD UNALM\nNombre: ${selectedRequest.nombre_completo}\nDNI: ${selectedRequest.dni}\nCondición: ${selectedRequest.condicion}\nEmail: ${selectedRequest.email}\nDependencia: ${selectedRequest.facultad_dependencia}\nCelular: ${selectedRequest.celular}\nAnexo: ${selectedRequest.anexo || 'N/A'}`
-                  )
-                }
-                className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center space-x-1.5 transition-colors cursor-pointer"
-              >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copied ? '¡Copiado!' : 'Copiar Ficha a Portapapeles'}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    copyToClipboard(
+                      `SOLICITUD ALTA CUENTA AD UNALM\nNombre: ${selectedRequest.nombre_completo}\nDNI: ${selectedRequest.dni}\nCondición: ${selectedRequest.condicion}\nEmail: ${selectedRequest.email}\nDependencia: ${selectedRequest.facultad_dependencia}\nCelular: ${selectedRequest.celular}\nAnexo: ${selectedRequest.anexo || 'N/A'}`
+                    )
+                  }
+                  className="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center space-x-1.5 transition-colors cursor-pointer"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copied ? '¡Copiado!' : 'Copiar Ficha'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResendTarget(selectedRequest);
+                    setResendNote('');
+                  }}
+                  className="px-3 py-2 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 flex items-center space-x-1.5 cursor-pointer shadow-xs transition-colors"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Reenviar Urgente</span>
+                </button>
+              </div>
 
               <div className="flex items-center space-x-2">
                 <button
@@ -743,6 +898,56 @@ export const AdminADRequestsPage: React.FC = () => {
                 ) : (
                   <span>Guardar Estado</span>
                 )}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {/* Modal: Reenviar Solicitud Urgente */}
+      {resendTarget && (
+        <Modal
+          isOpen={Boolean(resendTarget)}
+          onClose={() => !resending && setResendTarget(null)}
+          title={`Reenviar Solicitud Urgente #${resendTarget.id}`}
+          subtitle="Se volverá a enviar el correo formal a redes@lamolina.edu.pe"
+          maxWidth="md"
+        >
+          <form onSubmit={handleConfirmResend} className="space-y-4">
+            <div className="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800 text-xs text-sky-900 dark:text-sky-200 space-y-1">
+              <p><strong>Solicitante:</strong> {resendTarget.nombre_completo}</p>
+              <p><strong>DNI:</strong> {resendTarget.dni} • <strong>Correo:</strong> {resendTarget.email}</p>
+              <p><strong>Dependencia:</strong> {resendTarget.facultad_dependencia}</p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Nota adicional de urgencia (opcional)
+              </label>
+              <textarea
+                rows={3}
+                value={resendNote}
+                onChange={(e) => setResendNote(e.target.value)}
+                placeholder="Ej: Solicitado por el usuario para atender trámites urgentes en su oficina..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                disabled={resending}
+                onClick={() => setResendTarget(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={resending}
+                className="px-4 py-2 rounded-xl text-xs font-extrabold text-white bg-gradient-to-r from-sky-600 to-indigo-600 hover:brightness-110 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {resending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                <span>{resending ? 'Reenviando...' : 'Reenviar Ahora'}</span>
               </button>
             </div>
           </form>

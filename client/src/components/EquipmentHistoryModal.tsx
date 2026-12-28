@@ -70,34 +70,40 @@ export const EquipmentHistoryModal: React.FC<EquipmentHistoryModalProps> = ({
       subtitle={`Trazabilidad de requerimientos para el equipo N°: ${numeroInventario}`}
       maxWidth="3xl"
     >
-      <div className="space-y-4">
+      <div className="space-y-4 animate-soft-fade-up">
         {/* Header Summary Card */}
-        <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-2xl">
-          <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 flex items-center justify-center border border-blue-200 dark:border-blue-800 shrink-0">
+        <div className="relative overflow-hidden flex flex-wrap items-center justify-between gap-3 p-4 bg-gradient-to-r from-sky-50 via-blue-50/70 to-indigo-50/50 dark:from-slate-900 dark:via-blue-950/35 dark:to-slate-900 border border-blue-200/80 dark:border-blue-800/70 rounded-2xl">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-500" />
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
               <Laptop className="w-5 h-5" />
             </div>
             <div>
-              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-blue-700 dark:text-blue-300 block">
                 N° de Inventario / Código Patrimonial
               </span>
-              <span className="font-mono font-extrabold text-base text-slate-900 dark:text-white">
+              <span className="font-mono font-black text-lg text-slate-900 dark:text-white tracking-tight">
                 {numeroInventario}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2">
-            <span className="text-xs font-bold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs">
-              {loading ? 'Consultando...' : `${tickets.length} ${tickets.length === 1 ? 'atención registrada' : 'atenciones registradas'}`}
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold tabular-nums">
+            <span className="px-3 py-1 rounded-xl bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shadow-2xs">
+              {loading ? 'Consultando...' : `${tickets.length} ${tickets.length === 1 ? 'atención' : 'atenciones'}`}
             </span>
+            {!loading && tickets.length > 0 && (
+              <span className="px-3 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                {tickets.filter((t) => t.estado === 'RESUELTO').length} resueltas
+              </span>
+            )}
           </div>
         </div>
 
         {/* Content list */}
         {loading ? (
           <div className="py-12 flex flex-col items-center justify-center space-y-3">
-            <div className="w-8 h-8 border-3 border-blue-600 border-t-transparent rounded-full animate-spin" />
+            <div className="w-8 h-8 border-[3px] border-blue-600 border-t-transparent rounded-full animate-spin" />
             <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
               Cargando historial de atenciones del bien...
             </p>
@@ -108,7 +114,7 @@ export const EquipmentHistoryModal: React.FC<EquipmentHistoryModalProps> = ({
             <span>{error}</span>
           </div>
         ) : tickets.length === 0 ? (
-          <div className="py-10 text-center bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 rounded-2xl space-y-2">
+          <div className="py-10 text-center bg-slate-50 dark:bg-slate-800/40 border border-dashed border-slate-200 dark:border-slate-700/80 rounded-2xl space-y-2">
             <Inbox className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
             <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
               No hay tickets previos registrados con este código patrimonial.
@@ -121,6 +127,13 @@ export const EquipmentHistoryModal: React.FC<EquipmentHistoryModalProps> = ({
           <div className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
             {tickets.map((t) => {
               const isCurrent = t.id === currentTicketId;
+              const accentCls = isCurrent
+                ? 'border-l-blue-500'
+                : t.estado === 'RESUELTO'
+                  ? 'border-l-emerald-500'
+                  : t.estado === 'OBSERVADO'
+                    ? 'border-l-rose-400'
+                    : 'border-l-amber-400';
               const formattedDate = new Date(t.fecha_apertura).toLocaleDateString('es-PE', {
                 day: '2-digit',
                 month: 'short',
@@ -132,15 +145,15 @@ export const EquipmentHistoryModal: React.FC<EquipmentHistoryModalProps> = ({
               return (
                 <div
                   key={t.id}
-                  className={`p-4 rounded-2xl border transition-all ${
+                  className={`p-4 rounded-2xl border border-l-4 ${accentCls} transition-all ${
                     isCurrent
-                      ? 'bg-blue-50/50 dark:bg-blue-950/20 border-blue-300 dark:border-blue-800'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 shadow-2xs'
+                      ? 'bg-blue-50/60 dark:bg-blue-950/25 border-blue-200 dark:border-blue-800/80'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 shadow-2xs'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                    <div className="flex items-center space-x-2">
-                      <span className="font-mono text-xs font-extrabold text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-black text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700">
                         {t.codigo_correlativo}
                       </span>
                       <StatusBadge status={t.estado} />
@@ -151,7 +164,7 @@ export const EquipmentHistoryModal: React.FC<EquipmentHistoryModalProps> = ({
                       )}
                     </div>
 
-                    <div className="flex items-center space-x-1 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                    <div className="flex items-center space-x-1 text-[11px] text-slate-500 dark:text-slate-400 font-medium tabular-nums">
                       <Clock className="w-3.5 h-3.5 text-slate-400" />
                       <span>{formattedDate}</span>
                     </div>
@@ -167,10 +180,10 @@ export const EquipmentHistoryModal: React.FC<EquipmentHistoryModalProps> = ({
 
                   {/* Solucion detail if available */}
                   {t.solucion_detalle && (
-                    <div className="p-2.5 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 rounded-xl mb-3 text-[11px] text-emerald-900 dark:text-emerald-200">
+                    <div className="p-3 bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/70 rounded-xl mb-3 text-[11px] text-emerald-900 dark:text-emerald-200">
                       <div className="font-extrabold flex items-center space-x-1.5 mb-0.5 text-emerald-800 dark:text-emerald-300">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Informe Técnico / Solución Aplicada:</span>
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>Informe Técnico / Solución Aplicada</span>
                       </div>
                       <p className="whitespace-pre-line leading-relaxed">
                         {t.solucion_detalle}
@@ -184,7 +197,7 @@ export const EquipmentHistoryModal: React.FC<EquipmentHistoryModalProps> = ({
                       {t.solicitante_nombre && (
                         <span className="flex items-center space-x-1">
                           <User className="w-3 h-3 text-slate-400" />
-                          <span>Solicitante: <strong className="text-slate-700 dark:text-slate-300">{t.solicitante_nombre}</strong></span>
+                          <span>Solicitante: <strong className="text-slate-700 dark:text-slate-200">{t.solicitante_nombre}</strong></span>
                         </span>
                       )}
                       {t.tecnico_nombre && (
@@ -199,7 +212,7 @@ export const EquipmentHistoryModal: React.FC<EquipmentHistoryModalProps> = ({
                       <button
                         type="button"
                         onClick={() => handleTicketClick(t.id)}
-                        className="inline-flex items-center space-x-1 font-bold text-unalm-700 hover:text-unalm-800 dark:text-emerald-400 dark:hover:text-emerald-300 transition-colors cursor-pointer text-xs"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 font-bold text-unalm-700 dark:text-emerald-300 transition-colors cursor-pointer text-[11px]"
                       >
                         <span>Ver Detalle</span>
                         <ChevronRight className="w-3.5 h-3.5" />
@@ -216,7 +229,7 @@ export const EquipmentHistoryModal: React.FC<EquipmentHistoryModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+            className="px-4 py-2 bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
           >
             Cerrar Historial
           </button>

@@ -805,11 +805,11 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
               {user?.rol === 'MESA_AYUDA_SG'
                 ? 'Mesa de Ayuda Servicios Generales e Infraestructura'
                 : user?.rol === 'MESA_AYUDA'
-                  ? 'Mesa de Ayuda OTIC & Triage'
+                  ? 'Mesa de Ayuda OTIC'
                   : isSGUser
                     ? 'Bandeja de Especialista - Servicios Generales (ROF 2023)'
                     : isMesaAyudaOrAdmin
-                      ? 'Mesa de Ayuda & Triage OTIC'
+                      ? 'Mesa de Ayuda OTIC'
                       : 'Bandeja Personal de Especialista OTIC'}
             </span>
           </div>
@@ -820,7 +820,7 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             {isMesaAyudaOrAdmin
-              ? 'Gestión de colas REPORTADO, asignación de especialistas y seguimiento de SLAs.'
+              ? 'Gestión de colas REPORTADO, asignación de especialistas y seguimiento en tiempo real.'
               : 'Atención directa de los tickets asignados a su persona.'}
           </p>
         </div>
@@ -829,10 +829,10 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
           {isMesaAyudaOrAdmin && (
             <button
               onClick={() => setIsEmergencyModalOpen(true)}
-              className="flex items-center space-x-2 px-3.5 py-2.5 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white font-black text-xs rounded-xl shadow-md shadow-red-500/25 active:scale-95 transition-all cursor-pointer"
+              className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-rose-600 via-red-600 to-orange-600 hover:brightness-110 text-white font-extrabold text-xs rounded-2xl border border-rose-400/40 shadow-md shadow-rose-500/25 hover:shadow-lg hover:-translate-y-[1px] active:scale-95 transition-all cursor-pointer"
               title="Registrar ticket de emergencia o regularización"
             >
-              <AlertOctagon className="w-4 h-4 text-white animate-pulse" />
+              <AlertOctagon className="w-4 h-4 text-white animate-pulse shrink-0" />
               <span className="hidden sm:inline">Ticket de Emergencia / Regularización</span>
               <span className="sm:hidden">Emergencia</span>
             </button>
@@ -2241,9 +2241,14 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                       <button
                         type="button"
                         onClick={() => setShowAllTechsOverride((prev) => !prev)}
-                        className="text-[10px] font-bold text-unalm-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-extrabold border transition-all cursor-pointer shadow-2xs active:scale-95 ${
+                          showAllTechsOverride
+                            ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
+                            : 'bg-sky-50 hover:bg-sky-600 text-sky-800 hover:text-white dark:bg-sky-950/60 dark:hover:bg-sky-600 dark:text-sky-300 dark:hover:text-white border-sky-300 dark:border-sky-700'
+                        }`}
                       >
-                        {showAllTechsOverride ? 'Filtrar por Especialidad' : 'Ver Todos los Técnicos'}
+                        <Users className="w-3.5 h-3.5 shrink-0" />
+                        <span>{showAllTechsOverride ? 'Filtrar por Especialidad' : 'Ver Todos los Técnicos'}</span>
                       </button>
                     )}
                   </div>
@@ -2380,28 +2385,36 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                       </div>
                     )}
 
-                    {/* Selector para añadir un nuevo técnico de apoyo */}
+                    {/* Selector visual moderno para añadir técnicos de apoyo */}
                     {availableTechs.filter((t) => t.id !== targetTechId && !additionalTechIds.includes(t.id)).length > 0 && (
-                      <div>
-                        <select
-                          value=""
-                          onChange={(e) => {
-                            const val = Number(e.target.value);
-                            if (val && !additionalTechIds.includes(val)) {
-                              setAdditionalTechIds((prev) => [...prev, val]);
-                            }
-                          }}
-                          className="w-full p-2 border border-amber-300 rounded-xl text-xs bg-white text-slate-700 font-medium cursor-pointer"
-                        >
-                          <option value="">+ Agregar especialista técnico al equipo...</option>
+                      <div className="space-y-1.5">
+                        <span className="text-[10.5px] font-bold text-amber-900 dark:text-amber-300 block">
+                          Toca un especialista para sumarlo al equipo:
+                        </span>
+                        <div className="max-h-40 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
                           {availableTechs
                             .filter((t) => t.id !== targetTechId && !additionalTechIds.includes(t.id))
                             .map((t) => (
-                              <option key={t.id} value={t.id}>
-                                {t.nombres} {t.apellidos} {t.especialidad ? `— ${t.especialidad}` : ''}
-                              </option>
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => setAdditionalTechIds((prev) => [...prev, t.id])}
+                                className="flex items-center gap-2 p-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/70 hover:border-amber-500 hover:bg-amber-100/60 dark:hover:bg-amber-950/60 text-left transition-all cursor-pointer group"
+                              >
+                                <span className="w-7 h-7 rounded-lg bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-200 font-black text-[10px] flex items-center justify-center shrink-0 group-hover:bg-amber-500 group-hover:text-white transition-colors">
+                                  {t.nombres.charAt(0)}{t.apellidos.charAt(0)}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <span className="block text-[11px] font-bold text-slate-800 dark:text-slate-100 truncate">
+                                    {t.nombres} {t.apellidos}
+                                  </span>
+                                  <span className="block text-[9.5px] text-amber-700 dark:text-amber-400 truncate">
+                                    + Agregar al equipo
+                                  </span>
+                                </div>
+                              </button>
                             ))}
-                        </select>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -2447,9 +2460,14 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                       <button
                         type="button"
                         onClick={() => setShowAllTechsOverride((prev) => !prev)}
-                        className="text-[10px] font-bold text-purple-700 dark:text-purple-300 hover:underline cursor-pointer"
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-[11px] font-extrabold border transition-all cursor-pointer shadow-2xs active:scale-95 ${
+                          showAllTechsOverride
+                            ? 'bg-purple-600 hover:bg-purple-700 text-white border-purple-600'
+                            : 'bg-purple-50 hover:bg-purple-600 text-purple-800 hover:text-white dark:bg-purple-950/60 dark:hover:bg-purple-600 dark:text-purple-300 dark:hover:text-white border-purple-300 dark:border-purple-700'
+                        }`}
                       >
-                        {showAllTechsOverride ? 'Filtrar por Especialidad' : 'Ver Todos'}
+                        <Users className="w-3.5 h-3.5 shrink-0" />
+                        <span>{showAllTechsOverride ? 'Filtrar por Especialidad' : 'Ver Todos los Técnicos'}</span>
                       </button>
                     )}
                   </div>
@@ -2903,24 +2921,24 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
           maxWidth="lg"
         >
           <form onSubmit={handleConfirmObservacion} className="space-y-4">
-            <div className="p-3.5 bg-amber-50 rounded-2xl border border-amber-200 text-amber-900 text-xs flex items-start space-x-2.5">
-              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="p-3.5 bg-amber-50 dark:bg-amber-950/40 rounded-2xl border border-amber-200 dark:border-amber-800/70 text-amber-900 dark:text-amber-200 text-xs flex items-start space-x-2.5">
+              <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <span className="font-bold block">Aclaración previa a la asignación técnica</span>
-                <p className="text-[11px] text-amber-800 leading-relaxed">
+                <p className="text-[11px] text-amber-800 dark:text-amber-300/90 leading-relaxed">
                   Al registrar esta observación, el ticket pasará al estado <strong>OBSERVADO</strong>, se enviará una notificación por correo al solicitante (<strong>{observingTicket.solicitante_email || 'correo institucional'}</strong>) y se habilitará un canal de comunicación directo en el detalle del ticket para que el solicitante pueda responder y adjuntar la información necesaria antes de asignar al técnico especialista.
                 </p>
               </div>
             </div>
 
             {observacionError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 font-medium">
+              <div className="p-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 rounded-xl text-xs text-rose-700 dark:text-rose-300 font-medium">
                 {observacionError}
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">
+              <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
                 Motivo o Justificación de la Observación *
               </label>
               <textarea
@@ -2929,16 +2947,16 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
                 value={observacionJustificacion}
                 onChange={(e) => setObservacionJustificacion(e.target.value)}
                 placeholder="Indique con claridad qué información, aclaración o evidencia necesita que el solicitante proporcione para poder atender y asignar su requerimiento..."
-                className="w-full p-3 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none font-medium"
+                className="w-full p-3 border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl text-xs focus:ring-2 focus:ring-amber-500 focus:outline-none font-medium"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1">
+              <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
                 Fotografía / Evidencia de Referencia (Opcional)
               </label>
               <div className="flex items-center space-x-3">
-                <label className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors flex items-center space-x-2 cursor-pointer border border-slate-200">
+                <label className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition-colors flex items-center space-x-2 cursor-pointer border border-slate-200 dark:border-slate-700">
                   <Paperclip className="w-4 h-4 text-slate-500" />
                   <span>{observacionFoto ? 'Cambiar archivo' : 'Adjuntar foto o documento'}</span>
                   <input

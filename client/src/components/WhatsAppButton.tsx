@@ -54,11 +54,13 @@ export const WhatsAppButton: React.FC<WhatsAppButtonProps> = ({
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg text-[10px] sm:text-[11px] font-extrabold transition-all shadow-2xs bg-emerald-600 hover:bg-emerald-700 text-white hover:scale-[1.02] active:scale-[0.98] cursor-pointer shrink-0 ${className}`}
+      className={`inline-flex items-center gap-1.5 ${
+        compact ? 'p-1.5 rounded-xl' : 'px-2.5 py-1 rounded-xl'
+      } text-[11px] font-bold transition-all duration-150 bg-gradient-to-r from-[#16a34a] to-[#059669] hover:from-[#15803d] hover:to-[#047857] text-white border border-emerald-400/30 shadow-xs shadow-emerald-600/20 hover:shadow-md hover:shadow-emerald-600/25 hover:-translate-y-[1px] active:scale-[0.97] cursor-pointer shrink-0 ${className}`}
       title={`Contactar por WhatsApp (+${cell})`}
     >
       <WhatsAppIcon className="w-3.5 h-3.5 fill-current shrink-0" />
-      {!compact && <span>{label}</span>}
+      {!compact && <span className="leading-none">{label}</span>}
     </a>
   );
 };

@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import crypto from 'crypto';
+import { dbPool } from '../config/db';
 import { TicketModel } from '../models/ticket.model';
 import { UserModel } from '../models/user.model';
 import { CategoryModel } from '../models/category.model';
@@ -312,6 +313,42 @@ export class TicketController {
         return res.status(403).json({ success: false, message: accessError });
       }
 
+      // Presencia de revisión técnica: si el especialista asignado abre "Ver Detalle" por primera vez,
+      // registramos automáticamente la fecha/hora exacta y el hito en la línea de vida (trazabilidad).
+      const actorId = req.user.id;
+      const isAssignedSpecialist =
+        ticket.tecnico_id === actorId ||
+        Boolean((ticket as any).tecnicos_asignados?.some((a: any) => a.id === actorId)) ||
+        Boolean((ticket as any).tecnicos_adicionales?.some((a: any) => a.id === actorId));
+
+      if (
+        isAssignedSpecialist &&
+        !(ticket as any).fecha_revision_tecnico &&
+        !['REPORTADO', 'OBSERVADO'].includes(ticket.estado)
+      ) {
+        try {
+          const [upd]: any = await dbPool.query(
+            `UPDATE tickets
+             SET fecha_revision_tecnico = NOW()
+             WHERE id = ? AND fecha_revision_tecnico IS NULL`,
+            [id]
+          );
+          if (upd && upd.affectedRows > 0) {
+            (ticket as any).fecha_revision_tecnico = new Date().toISOString();
+            await TicketModel.logAudit({
+              ticketId: id,
+              usuarioId: actorId,
+              accion: 'REVISION_TECNICO',
+              campoModificado: 'fecha_revision_tecnico',
+              valorNuevo: 'El especialista técnico ingresó a revisar el detalle del requerimiento asignado.',
+              ipOrigen: req.ip,
+            });
+          }
+        } catch (revErr) {
+          console.warn('[TicketController.getTicketDetail revision tracking]:', revErr);
+        }
+      }
+
       const comments = await TicketModel.getComments(id, req.user.rol);
       const rawAttachments = await TicketModel.getAttachments(id);
       const auditLogs = await TicketModel.getAuditLogs(id);
@@ -343,6 +380,10 @@ export class TicketController {
           case 'ASIGNACION_TECNICO':
             evento = 'Asignación de Especialista';
             detalles = log.valor_nuevo || 'Requerimiento asignado a especialista técnico.';
+            break;
+          case 'REVISION_TECNICO':
+            evento = 'Revisión Técnica Iniciada';
+            detalles = log.valor_nuevo || 'El especialista técnico revisó el detalle del requerimiento asignado.';
             break;
           case 'CAMBIO_ESTADO':
             if (log.valor_nuevo === 'RESUELTO' || log.valor_nuevo?.startsWith('RESUELTO')) {
@@ -872,6 +913,31 @@ export class TicketController {
         materialesUsados,
         materialesSobrantes
       );
+
+      // Si el ticket se resuelve/cierra sin que el técnico haya abierto "Ver Detalle" previamente,
+      // completamos automáticamente el paso de Revisión Técnica con la misma marca de tiempo del cierre.
+      if (nuevoEstado === 'RESUELTO' && ticket.tecnico_id && !(ticket as any).fecha_revision_tecnico) {
+        try {
+          const [upd]: any = await dbPool.query(
+            `UPDATE tickets
+             SET fecha_revision_tecnico = COALESCE(fecha_revision_tecnico, fecha_resolucion, NOW())
+             WHERE id = ? AND fecha_revision_tecnico IS NULL`,
+            [ticketId]
+          );
+          if (upd && upd.affectedRows > 0) {
+            await TicketModel.logAudit({
+              ticketId,
+              usuarioId: req.user.id,
+              accion: 'REVISION_TECNICO',
+              campoModificado: 'fecha_revision_tecnico',
+              valorNuevo: 'Revisión técnica completada automáticamente al cerrar el requerimiento.',
+              ipOrigen: req.ip,
+            });
+          }
+        } catch (revErr) {
+          console.warn('[TicketController.changeStatus auto revision tracking]:', revErr);
+        }
+      }
 
       // Procesar informe técnico o documento adjunto opcional
       const uploadedFiles: Express.Multer.File[] = [];

@@ -5,7 +5,81 @@ import { TicketModel } from '../models/ticket.model';
 import { ConfigModel } from '../models/config.model';
 import { LoginSecurityService, classifyNetwork, summarizeUserAgent } from '../services/login-security.service';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { EmailService } from '../services/email.service';
 import { parsePositiveInt } from '../middlewares/security.middleware';
+
+function normalizePersonText(value?: string | null): string {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const NAME_STOPWORDS = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'san', 'santa']);
+
+function getSignificantTokens(value?: string | null): string[] {
+  return normalizePersonText(value)
+    .split(' ')
+    .filter((t) => t.length >= 2 && !NAME_STOPWORDS.has(t));
+}
+
+function findBestADUserMatch(reqRow: any, users: any[]) {
+  const reqEmail = String(reqRow.email || '').toLowerCase().trim();
+  const reqNameNorm = normalizePersonText(reqRow.nombre_completo);
+  const reqTokens = getSignificantTokens(reqRow.nombre_completo);
+  const reqTokenSet = new Set(reqTokens);
+  const isPersonalMail = /@(gmail|hotmail|outlook|yahoo|live|icloud)\./i.test(reqEmail);
+  const reqPrefix = !isPersonalMail && reqEmail.includes('@') ? reqEmail.split('@')[0] : '';
+
+  let best: { matchType: 'EXACTA_CORREO' | 'EXACTA_NOMBRE' | 'PARCIAL_NOMBRE'; score: number; user: any } | null = null;
+
+  for (const u of users) {
+    const uEmail = String(u.email || '').toLowerCase().trim();
+    const uAdUser = String(u.ad_username || '').toLowerCase().trim();
+    const uFullName = `${u.nombres || ''} ${u.apellidos || ''}`.trim();
+    const uNameNorm = normalizePersonText(uFullName);
+
+    // 1. Coincidencia exacta por correo institucional o prefijo institucional
+    if (reqEmail && uEmail && reqEmail === uEmail) {
+      return { matchType: 'EXACTA_CORREO' as const, score: 100, user: u };
+    }
+    if (reqPrefix && reqPrefix.length >= 3 && (uAdUser === reqPrefix || (uEmail.includes('@') && uEmail.split('@')[0] === reqPrefix))) {
+      best = { matchType: 'EXACTA_CORREO', score: 96, user: u };
+      continue;
+    }
+
+    // 2. Coincidencia exacta de nombre completo normalizado (sin tildes ni mayúsculas)
+    if (reqNameNorm && uNameNorm && reqNameNorm === uNameNorm) {
+      if (!best || best.score < 95) {
+        best = { matchType: 'EXACTA_NOMBRE', score: 95, user: u };
+      }
+      continue;
+    }
+
+    // 3. Coincidencia inteligente por tokens de nombres/apellidos
+    if (reqTokens.length >= 2) {
+      const uTokens = getSignificantTokens(uFullName);
+      if (uTokens.length === 0) continue;
+      const uTokenSet = new Set(uTokens);
+      const shared = reqTokens.filter((t) => uTokenSet.has(t));
+      const unionSize = new Set([...reqTokenSet, ...uTokenSet]).size;
+      const overlapMin = shared.length / Math.min(reqTokens.length, uTokens.length);
+      const jaccard = unionSize > 0 ? shared.length / unionSize : 0;
+
+      if (shared.length >= 2 && (overlapMin >= 0.65 || jaccard >= 0.5)) {
+        const score = Math.min(92, Math.round(50 + jaccard * 42));
+        if (!best || score > best.score) {
+          best = { matchType: 'PARCIAL_NOMBRE', score, user: u };
+        }
+      }
+    }
+  }
+
+  return best;
+}
 
 export class AdminController {
   static async getDashboard(req: AuthenticatedRequest, res: Response) {
@@ -309,13 +383,103 @@ export class AdminController {
       sql += ` ORDER BY id DESC LIMIT 500`;
 
       const [rows] = await dbPool.query<RowDataPacket[]>(sql, params);
+
+      // Cruce inteligente contra usuarios registrados / sincronizados de A.D.
+      const [adUsers] = await dbPool.query<RowDataPacket[]>(
+        `SELECT id, nombres, apellidos, email, ad_username, facultad_dependencia, cargo, telefono, anexo, estado, fecha_registro_ad, creado_en
+         FROM usuarios
+         WHERE estado != 'ELIMINADO'`
+      );
+
+      const enriched = rows.map((row) => {
+        const match = findBestADUserMatch(row, adUsers);
+        return {
+          ...row,
+          ad_match: match
+            ? {
+                matchType: match.matchType,
+                score: match.score,
+                user: {
+                  id: match.user.id,
+                  nombres: match.user.nombres,
+                  apellidos: match.user.apellidos,
+                  email: match.user.email,
+                  ad_username: match.user.ad_username || null,
+                  facultad_dependencia: match.user.facultad_dependencia || null,
+                  cargo: match.user.cargo || null,
+                  telefono: match.user.telefono || null,
+                  anexo: match.user.anexo || null,
+                  estado: match.user.estado,
+                  fecha_registro_ad: match.user.fecha_registro_ad || match.user.creado_en || null,
+                },
+              }
+            : null,
+        };
+      });
+
       return res.json({
         success: true,
-        data: rows,
+        data: enriched,
       });
     } catch (error: any) {
       console.error('[getADRequests Error]:', error);
       return res.status(500).json({ success: false, message: 'Error al consultar solicitudes de cuenta en Directorio Activo' });
+    }
+  }
+
+  static async resendADRequest(req: AuthenticatedRequest, res: Response) {
+    try {
+      const id = parsePositiveInt(req.params.id);
+      if (!id) {
+        return res.status(400).json({ success: false, message: 'ID de solicitud inválido' });
+      }
+
+      const [rows] = await dbPool.query<RowDataPacket[]>(
+        `SELECT * FROM solicitudes_cuenta_ad WHERE id = ? LIMIT 1`,
+        [id]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ success: false, message: 'Solicitud no encontrada' });
+      }
+
+      const r = rows[0];
+      const urgente = req.body?.urgente !== false;
+      const nota = String(req.body?.nota || '').trim();
+      const adminName = req.user
+        ? `${req.user.nombres} ${req.user.apellidos}`.trim()
+        : 'Administrador General';
+
+      const condicionEnvio = urgente
+        ? `${r.condicion} [REENVÍO URGENTE${nota ? `: ${nota}` : ''}]`
+        : `${r.condicion} [REENVÍO]`;
+
+      await EmailService.notificarSolicitudCreacionUsuarioAD({
+        nombreCompleto: r.nombre_completo,
+        dni: r.dni,
+        condicion: condicionEnvio,
+        email: r.email,
+        facultadDependencia: r.facultad_dependencia,
+        celular: r.celular,
+        anexo: r.anexo || undefined,
+      });
+
+      const fechaHora = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima' });
+      const logLine = `[Reenvío ${urgente ? 'URGENTE' : ''} ${fechaHora} por ${adminName}]${nota ? ` ${nota}` : ''}`;
+      const newObs = r.observacion ? `${r.observacion}\n${logLine}` : logLine;
+
+      await dbPool.query(
+        `UPDATE solicitudes_cuenta_ad SET observacion = ? WHERE id = ?`,
+        [newObs, id]
+      );
+
+      return res.json({
+        success: true,
+        message: `Solicitud #${id} reenviada ${urgente ? 'con prioridad URGENTE ' : ''}a redes@lamolina.edu.pe.`,
+        data: { observacion: newObs },
+      });
+    } catch (error: any) {
+      console.error('[resendADRequest Error]:', error);
+      return res.status(500).json({ success: false, message: error.message || 'Error al reenviar solicitud' });
     }
   }
 

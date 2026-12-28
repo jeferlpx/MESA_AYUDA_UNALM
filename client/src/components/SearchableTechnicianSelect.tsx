@@ -74,43 +74,45 @@ export const SearchableTechnicianSelect: React.FC<SearchableTechnicianSelectProp
             setTimeout(() => inputRef.current?.focus(), 50);
           }
         }}
-        className={`w-full p-2.5 bg-white dark:bg-slate-800 border rounded-xl flex items-center justify-between cursor-pointer transition-all shadow-2xs ${
+        className={`w-full p-3 bg-white dark:bg-slate-900 border rounded-2xl flex items-center justify-between cursor-pointer transition-all duration-150 shadow-2xs ${
           disabled
             ? 'opacity-60 bg-slate-100 dark:bg-slate-800/60 cursor-not-allowed border-slate-200 dark:border-slate-700'
             : isOpen
-            ? 'border-unalm-500 ring-2 ring-unalm-500/20 dark:border-emerald-500'
-            : 'border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
+            ? 'border-emerald-500 ring-4 ring-emerald-500/15 dark:border-emerald-400 shadow-sm'
+            : 'border-slate-200 dark:border-slate-700 hover:border-emerald-400/70 dark:hover:border-slate-500 hover:shadow-xs'
         }`}
       >
-        <div className="flex items-center space-x-2.5 truncate pr-2">
+        <div className="flex items-center space-x-3 truncate pr-2">
           {selectedTech ? (
             <>
-              <div className="w-7 h-7 rounded-full bg-unalm-100 dark:bg-emerald-950/80 text-unalm-700 dark:text-emerald-300 font-bold flex items-center justify-center text-xs shrink-0 border border-unalm-200 dark:border-emerald-800">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-black flex items-center justify-center text-xs shrink-0 shadow-xs">
                 {selectedTech.nombres.charAt(0)}
                 {selectedTech.apellidos.charAt(0)}
               </div>
               <div className="truncate text-left">
-                <div className="text-xs font-bold text-slate-900 dark:text-white truncate flex items-center space-x-1.5">
+                <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate flex items-center gap-1.5">
                   <span>
                     {selectedTech.nombres} {selectedTech.apellidos}
                   </span>
                   {(() => {
                     const badge = getSpecialtyBadge(selectedTech.facultadDependencia, selectedTech.rol);
                     return (
-                      <span className={`px-1.5 py-0.2 text-[9px] font-extrabold rounded-md border ${badge.bg}`}>
+                      <span className={`px-2 py-0.5 text-[9px] font-extrabold rounded-full border ${badge.bg}`}>
                         {badge.label}
                       </span>
                     );
                   })()}
                 </div>
-                <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                <div className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
                   {selectedTech.facultadDependencia || selectedTech.email}
                 </div>
               </div>
             </>
           ) : (
-            <div className="flex items-center space-x-2 text-slate-400 dark:text-slate-500 text-xs font-medium">
-              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+            <div className="flex items-center space-x-2.5 text-slate-400 dark:text-slate-500 text-xs font-semibold py-0.5">
+              <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center shrink-0">
+                <Search className="w-4 h-4 text-slate-400" />
+              </div>
               <span>{placeholder}</span>
             </div>
           )}

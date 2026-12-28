@@ -87,7 +87,11 @@ export async function apiFetch<T = any>(endpoint: string, options: RequestInit =
         window.dispatchEvent(new CustomEvent('otic_unauthorized', { detail: data.message }));
       }
     }
-    throw new Error(data.message || `Error ${response.status} en la petición al servidor OTIC`);
+    const err: any = new Error(data.message || `Error ${response.status} en la petición al servidor OTIC`);
+    err.status = response.status;
+    err.code = data.code;
+    err.conflictUser = data.conflictUser;
+    throw err;
   }
 
   return data;
@@ -361,6 +365,11 @@ export const api = {
     apiFetch(`/admin/ad-requests/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ estado, observacion }),
+    }),
+  resendADRequest: (id: number, payload?: { urgente?: boolean; nota?: string }) =>
+    apiFetch(`/admin/ad-requests/${id}/resend`, {
+      method: 'POST',
+      body: JSON.stringify(payload || { urgente: true }),
     }),
   getAuditLogsGlobal: (params?: Record<string, string>) => {
     const query = new URLSearchParams(params).toString();

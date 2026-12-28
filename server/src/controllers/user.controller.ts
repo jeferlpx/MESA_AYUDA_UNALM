@@ -230,7 +230,20 @@ export class UserController {
 
       const existingUser = await UserModel.findByEmail(email);
       if (existingUser) {
-        return res.status(400).json({ success: false, message: 'El correo electrónico ya se encuentra registrado' });
+        const ownerName = `${existingUser.nombres} ${existingUser.apellidos}`.trim();
+        return res.status(409).json({
+          success: false,
+          code: 'EMAIL_IN_USE',
+          conflictUser: {
+            id: existingUser.id,
+            nombreCompleto: ownerName,
+            email: existingUser.email,
+            adUsername: (existingUser as any).ad_username || null,
+            rolNombre: existingUser.rol_nombre || existingUser.rol_codigo,
+            estado: existingUser.estado,
+          },
+          message: `El correo "${email.toLowerCase().trim()}" ya está en uso por ${ownerName}${existingUser.rol_nombre ? ` (${existingUser.rol_nombre})` : ''} [ID #${existingUser.id}]. Edita primero esa cuenta o utiliza otro correo.`,
+        });
       }
 
       if (telefono && String(telefono).trim() !== '') {
@@ -372,9 +385,20 @@ export class UserController {
       if (normalizedNewEmail !== user.email.toLowerCase().trim()) {
         const duplicateOwner = await UserModel.findByEmail(normalizedNewEmail);
         if (duplicateOwner && duplicateOwner.id !== id) {
+          const ownerName = `${duplicateOwner.nombres} ${duplicateOwner.apellidos}`.trim();
+          const ownerAd = (duplicateOwner as any).ad_username ? ` • usuario AD: ${(duplicateOwner as any).ad_username}` : '';
           return res.status(409).json({
             success: false,
-            message: `El correo ${normalizedNewEmail} ya está asignado a otro usuario: ${duplicateOwner.nombres} ${duplicateOwner.apellidos} (ID #${duplicateOwner.id}).`,
+            code: 'EMAIL_IN_USE',
+            conflictUser: {
+              id: duplicateOwner.id,
+              nombreCompleto: ownerName,
+              email: duplicateOwner.email,
+              adUsername: (duplicateOwner as any).ad_username || null,
+              rolNombre: duplicateOwner.rol_nombre || duplicateOwner.rol_codigo,
+              estado: duplicateOwner.estado,
+            },
+            message: `El correo "${normalizedNewEmail}" ya está en uso por ${ownerName}${ownerAd} [ID #${duplicateOwner.id}, ${duplicateOwner.estado}]. Para asignarlo aquí, primero libera o cambia el correo en la cuenta de ${ownerName}.`,
           });
         }
       }

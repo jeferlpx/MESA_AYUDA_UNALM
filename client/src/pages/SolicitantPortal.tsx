@@ -15,6 +15,7 @@ import { useToast } from '../components/Toast';
 import { ServiceCatalogSkeleton, TicketListSkeleton } from '../components/Skeleton';
 import { SearchableDependenciaSelect } from '../components/SearchableDependenciaSelect';
 import { PaginationControls } from '../components/PaginationControls';
+import { WhatsAppButton } from '../components/WhatsAppButton';
 import { MultiInventoryInput } from '../components/MultiInventoryInput';
 import { parseInventoryCodes } from '../utils/inventoryCodes';
 import { validatePeruvianPhone, handlePhoneInputChange } from '../utils/phoneValidator';
@@ -707,25 +708,64 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
   const countAsignados = myTickets.filter((t) => (activeTicketModule === 'ALL' || t.modulo === activeTicketModule) && t.estado === 'ASIGNADO').length;
   const countResueltos = myTickets.filter((t) => (activeTicketModule === 'ALL' || t.modulo === activeTicketModule) && t.estado === 'RESUELTO').length;
 
-  // Tickets resueltos pendientes de calificar
+  // Tickets resueltos pendientes de calificar (usuario actual vs seguimiento global para Admin)
+  const isSurveyAdmin = Boolean(user?.rol && ['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG'].includes(user.rol));
+  const [adminSurveySearch, setAdminSurveySearch] = useState('');
+  const [adminSurveyPage, setAdminSurveyPage] = useState(1);
+
   const pendingSurveyTickets = myTickets.filter(
     (t) => t.solicitante_id === user?.id && t.estado === 'RESUELTO' && (!t.encuesta_puntuacion || t.encuesta_puntuacion === 0)
   );
+
+  const allUnratedResolvedTickets = useMemo(() => {
+    const q = adminSurveySearch.trim().toLowerCase();
+    return myTickets
+      .filter((t) => t.estado === 'RESUELTO' && (!t.encuesta_puntuacion || t.encuesta_puntuacion === 0))
+      .filter((t) => {
+        if (!q) return true;
+        return [
+          t.codigo_correlativo,
+          t.solicitante_nombre,
+          t.solicitante_email,
+          t.solicitante_dependencia,
+          t.tecnico_nombre,
+          t.titulo,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+          .includes(q);
+      })
+      .sort((a, b) => new Date(b.fecha_resolucion || b.actualizado_en || 0).getTime() - new Date(a.fecha_resolucion || a.actualizado_en || 0).getTime());
+  }, [myTickets, adminSurveySearch]);
+
+  const adminSurveyTotalPages = Math.max(1, Math.ceil(allUnratedResolvedTickets.length / 10));
+  const paginatedAdminSurveys = useMemo(() => {
+    const safePage = Math.min(adminSurveyPage, adminSurveyTotalPages);
+    const start = (safePage - 1) * 10;
+    return allUnratedResolvedTickets.slice(start, start + 10);
+  }, [allUnratedResolvedTickets, adminSurveyPage, adminSurveyTotalPages]);
+
+  const uniquePendingSolicitants = useMemo(() => {
+    const set = new Set<string>();
+    allUnratedResolvedTickets.forEach((t) => set.add(String(t.solicitante_id || t.solicitante_email || t.solicitante_nombre)));
+    return set.size;
+  }, [allUnratedResolvedTickets]);
 
   const showCatalogSection = viewMode === 'catalog' || viewMode === 'all';
   const showTicketsSection = viewMode === 'my-tickets' || viewMode === 'all';
   const showPendingSurveysSection = viewMode === 'pending-surveys';
 
   return (
-    <div className="space-y-6 sm:space-y-8 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 overflow-hidden">
+    <div className="space-y-4 sm:space-y-5 w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-0.5 pb-4 sm:pb-6 overflow-hidden">
       {/* =========================================================================
          SECCIÓN 1: CATÁLOGO DE SERVICIOS
          ========================================================================= */}
       {showCatalogSection && (
-        <div className="space-y-4 w-full">
+        <div className="space-y-3 w-full">
           {/* Banner compacto y personalizable (Degradado o Imagen de Fondo) */}
           <div
-            className={`rounded-2xl px-4 py-4 sm:px-6 sm:py-5 text-white shadow-lg relative overflow-hidden w-full ${
+            className={`rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-white shadow-lg relative overflow-hidden w-full ${
               bannerConfig.mode === 'image' && bannerConfig.imageUrl
                 ? 'bg-slate-900'
                 : getBannerGradientClass(bannerConfig.gradient)
@@ -1083,11 +1123,11 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
                         )}
                       </div>
 
-                      <h3 className="font-bold text-slate-900 text-sm group-hover:text-unalm-700 transition-colors truncate">
+                      <h3 className="font-bold text-slate-900 dark:text-white text-sm group-hover:text-unalm-700 dark:group-hover:text-emerald-400 transition-colors truncate">
                         {ticket.titulo}
                       </h3>
 
-                      <div className="flex flex-wrap items-center gap-y-1 gap-x-4 text-xs text-slate-500 font-medium">
+                      <div className="flex flex-wrap items-center gap-y-1 gap-x-4 text-xs text-slate-500 dark:text-slate-400 font-medium">
                         <div className="flex items-center space-x-1">
                           <Clock className="w-3.5 h-3.5 text-slate-400" />
                           <span>
@@ -1126,7 +1166,7 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
                         <button
                           type="button"
                           onClick={(e) => handleOpenSurvey(ticket, e)}
-                          className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl shadow-xs transition-colors flex items-center space-x-1 cursor-pointer"
+                          className="px-3 py-1.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-orange-500 text-slate-950 font-black text-xs rounded-xl shadow-sm shadow-amber-400/30 transition-all flex items-center space-x-1 cursor-pointer animate-pulse hover:animate-none"
                         >
                           <Star className="w-3.5 h-3.5 fill-slate-950" />
                           <span>Calificar</span>
@@ -1169,97 +1209,244 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
       )}
 
       {/* =========================================================================
-         SECCIÓN 3: CALIFICACIONES PENDIENTES
+         SECCIÓN 3: CALIFICACIONES PENDIENTES (Solicitante + Seguimiento Admin)
          ========================================================================= */}
       {showPendingSurveysSection && (
-        <div className="space-y-6 pt-2 animate-in fade-in">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h2 className="text-xl font-extrabold text-slate-900 flex items-center space-x-2.5">
-                <Star className="w-6 h-6 fill-amber-400 text-amber-500" />
-                <span>Calificaciones Pendientes de Servicio</span>
+        <div className="space-y-5 pt-1 animate-soft-fade-up">
+          {/* Header Banner Moderno */}
+          <div className="relative overflow-hidden rounded-3xl p-5 sm:p-6 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 dark:from-amber-950/90 dark:via-slate-900 dark:to-orange-950/80 text-white shadow-lg border border-amber-300/40 dark:border-amber-800/70 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-black/20 text-[10.5px] font-black uppercase tracking-wider">
+                <Star className="w-3.5 h-3.5 fill-amber-200 text-amber-200" />
+                <span>{isSurveyAdmin ? 'Análisis & Seguimiento Global' : 'Evaluación de Calidad de Servicio'}</span>
+              </div>
+              <h2 className="text-xl sm:text-2xl font-black tracking-tight">
+                {isSurveyAdmin ? 'Seguimiento de Calificaciones Pendientes' : 'Calificaciones Pendientes de Servicio'}
               </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Tu opinión es fundamental para evaluar el desempeño y calidad de atención de nuestros técnicos y especialistas.
+              <p className="text-xs text-amber-50/95 dark:text-amber-200/85 max-w-2xl leading-relaxed">
+                {isSurveyAdmin
+                  ? 'Identifica qué usuarios aún tienen atenciones resueltas sin calificar y envíales un recordatorio rápido por WhatsApp.'
+                  : 'Tu opinión toma solo 10 segundos y ayuda a reconocer el trabajo de los especialistas que atendieron tus requerimientos.'}
               </p>
             </div>
 
-            {onNavigateTab && (
-              <button
-                onClick={() => onNavigateTab('my-tickets')}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all flex items-center space-x-1.5 shrink-0 self-start sm:self-auto cursor-pointer"
-              >
-                <span>Ver Todos Mis Requerimientos</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {isSurveyAdmin ? (
+                <>
+                  <div className="bg-black/20 backdrop-blur-xs border border-white/20 px-4 py-2.5 rounded-2xl text-center min-w-[96px]">
+                    <span className="text-[9.5px] font-bold uppercase text-amber-100 block">Pendientes</span>
+                    <span className="text-xl font-black tabular-nums">{allUnratedResolvedTickets.length}</span>
+                  </div>
+                  <div className="bg-black/20 backdrop-blur-xs border border-white/20 px-4 py-2.5 rounded-2xl text-center min-w-[96px]">
+                    <span className="text-[9.5px] font-bold uppercase text-amber-100 block">Usuarios</span>
+                    <span className="text-xl font-black tabular-nums">{uniquePendingSolicitants}</span>
+                  </div>
+                </>
+              ) : (
+                onNavigateTab && (
+                  <button
+                    onClick={() => onNavigateTab('my-tickets')}
+                    className="px-4 py-2.5 bg-white/95 hover:bg-white text-amber-900 rounded-2xl text-xs font-extrabold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer active:scale-95"
+                  >
+                    <span>Ver Mis Solicitudes</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                )
+              )}
+            </div>
           </div>
 
-          {pendingSurveyTickets.length === 0 ? (
-            <div className="p-12 text-center bg-white rounded-3xl border border-slate-200 text-slate-500 space-y-3">
-              <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-6 h-6" />
-              </div>
-              <p className="font-extrabold text-slate-800 text-sm">¡Al día! No tienes solicitudes pendientes de calificación</p>
-              <p className="text-xs text-slate-400 max-w-md mx-auto">
-                Todos tus requerimientos atendidos han sido calificados. Muchas gracias por contribuir a la mejora continua del servicio.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {pendingSurveyTickets.map((st) => (
-                <div
-                  key={st.id}
-                  className="bg-white p-5 rounded-3xl border-2 border-amber-200 hover:border-amber-400 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-4"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-black px-2.5 py-0.5 rounded-lg bg-amber-50 text-amber-900 border border-amber-200">
-                        {st.codigo_correlativo}
-                      </span>
-                      <span className="text-[11px] font-bold text-slate-400">
-                        Resuelto el {st.fecha_resolucion ? new Date(st.fecha_resolucion).toLocaleDateString('es-PE') : 'Recientemente'}
-                      </span>
-                    </div>
-
-                    <h3 className="text-sm font-bold text-slate-900 leading-snug">
-                      {st.titulo}
-                    </h3>
-
-                    <div className="text-xs text-slate-500 space-y-0.5">
-                      <p>
-                        <strong className="text-slate-700">Categoría:</strong> {st.categoria_nombre}
-                      </p>
-                      <p>
-                        <strong className="text-slate-700">Especialista que atendió:</strong>{' '}
-                        <span className="text-unalm-700 font-bold">
-                          {st.tecnico_nombre || (st.modulo === 'SERVICIOS_GENERALES' ? 'Especialista Serv. Generales' : 'Especialista OTIC')}
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => onSelectTicketDetail(st.id, st.codigo_correlativo, st.estado)}
-                      className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
-                    >
-                      Ver Detalle
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={(e) => handleOpenSurvey(st, e)}
-                      className="px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 font-black text-xs rounded-xl shadow-md transition-all flex items-center space-x-1.5 cursor-pointer hover:scale-105"
-                    >
-                      <Star className="w-4 h-4 fill-slate-950" />
-                      <span>Calificar Servicio Ahora</span>
-                    </button>
-                  </div>
+          {/* Vista ADMIN: Tabla detallada de quiénes faltan calificar */}
+          {isSurveyAdmin && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-xs overflow-hidden space-y-0">
+              <div className="p-4 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <span className="text-xs font-extrabold text-slate-800 dark:text-white">
+                  Usuarios con Tickets Resueltos Sin Calificar
+                </span>
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={adminSurveySearch}
+                    onChange={(e) => {
+                      setAdminSurveySearch(e.target.value);
+                      setAdminSurveyPage(1);
+                    }}
+                    placeholder="Buscar solicitante, código, técnico..."
+                    className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-100"
+                  />
                 </div>
-              ))}
+              </div>
+
+              {allUnratedResolvedTickets.length === 0 ? (
+                <div className="p-10 text-center text-slate-400 text-xs">
+                  No hay tickets resueltos pendientes de calificación.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse min-w-[760px]">
+                    <thead>
+                      <tr className="bg-slate-100/70 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-extrabold uppercase text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-700">
+                        <th className="py-3 px-4">CÓDIGO</th>
+                        <th className="py-3 px-3">SOLICITANTE PENDIENTE</th>
+                        <th className="py-3 px-3">ATENDIDO POR</th>
+                        <th className="py-3 px-3">RESUELTO</th>
+                        <th className="py-3 px-3 text-center">ANTIGÜEDAD</th>
+                        <th className="py-3 px-4 text-right">RECORDATORIO</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {paginatedAdminSurveys.map((st) => {
+                        const resDate = st.fecha_resolucion || st.actualizado_en;
+                        const daysAgo = resDate ? Math.max(0, Math.floor((Date.now() - new Date(resDate).getTime()) / 86400000)) : 0;
+                        return (
+                          <tr key={st.id} className="hover:bg-amber-50/40 dark:hover:bg-slate-800/50 transition-colors">
+                            <td className="py-3 px-4 whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => onSelectTicketDetail(st.id, st.codigo_correlativo, st.estado)}
+                                className="font-mono text-[11px] font-black text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-lg border border-amber-200 dark:border-amber-800 hover:underline cursor-pointer"
+                              >
+                                {st.codigo_correlativo}
+                              </button>
+                            </td>
+                            <td className="py-3 px-3">
+                              <p className="font-bold text-slate-900 dark:text-white">{st.solicitante_nombre}</p>
+                              <p className="text-[10.5px] text-slate-500 dark:text-slate-400 truncate max-w-[230px]">
+                                {st.solicitante_email || st.solicitante_dependencia || 'UNALM'}
+                              </p>
+                            </td>
+                            <td className="py-3 px-3 text-slate-700 dark:text-slate-200 font-semibold">
+                              {st.tecnico_nombre || 'Sin asignar'}
+                            </td>
+                            <td className="py-3 px-3 text-slate-500 dark:text-slate-400 font-mono text-[11px] whitespace-nowrap">
+                              {resDate ? new Date(resDate).toLocaleDateString('es-PE') : '—'}
+                            </td>
+                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
+                                daysAgo >= 7
+                                  ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'
+                                  : daysAgo >= 3
+                                    ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
+                                    : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                              }`}>
+                                {daysAgo === 0 ? 'Hoy' : `${daysAgo} d`}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                {st.solicitante_telefono && (
+                                  <WhatsAppButton
+                                    phone={st.solicitante_telefono}
+                                    label="Recordar"
+                                    defaultMessage={`Hola ${st.solicitante_nombre}, le escribimos de la Mesa de Ayuda UNALM. Su ticket ${st.codigo_correlativo} ya fue resuelto; ¿podría ayudarnos calificándolo en el portal? ¡Muchas gracias!`}
+                                  />
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectTicketDetail(st.id, st.codigo_correlativo, st.estado)}
+                                  className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-[11px] cursor-pointer"
+                                >
+                                  Ver
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <PaginationControls
+                currentPage={adminSurveyPage}
+                totalItems={allUnratedResolvedTickets.length}
+                itemsPerPage={10}
+                onPageChange={setAdminSurveyPage}
+                itemLabel="pendientes de calificar"
+              />
             </div>
+          )}
+
+          {/* Vista SOLICITANTE (o propias del Admin): Tarjetas atractivas para calificar */}
+          {!isSurveyAdmin && (
+            pendingSurveyTickets.length === 0 ? (
+              <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 space-y-3">
+                <div className="w-14 h-14 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 rounded-2xl flex items-center justify-center mx-auto border border-emerald-200 dark:border-emerald-800">
+                  <CheckCircle2 className="w-7 h-7" />
+                </div>
+                <p className="font-extrabold text-slate-800 dark:text-white text-sm">¡Al día! No tienes solicitudes pendientes de calificación</p>
+                <p className="text-xs text-slate-400 max-w-md mx-auto">
+                  Todos tus requerimientos atendidos han sido calificados. Muchas gracias por contribuir a la mejora continua del servicio.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {pendingSurveyTickets.map((st) => (
+                  <div
+                    key={st.id}
+                    className="bg-white dark:bg-slate-900 p-5 rounded-3xl border-2 border-amber-200 dark:border-amber-800/80 hover:border-amber-400 dark:hover:border-amber-500 shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col justify-between gap-4"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-black px-2.5 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                          {st.codigo_correlativo}
+                        </span>
+                        <span className="text-[11px] font-bold text-slate-400">
+                          Resuelto el {st.fecha_resolucion ? new Date(st.fecha_resolucion).toLocaleDateString('es-PE') : 'Recientemente'}
+                        </span>
+                      </div>
+
+                      <h3 className="text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
+                        {st.titulo}
+                      </h3>
+
+                      <div className="text-xs text-slate-500 dark:text-slate-400 space-y-1">
+                        <p>
+                          <strong className="text-slate-700 dark:text-slate-200">Categoría:</strong> {st.categoria_nombre}
+                        </p>
+                        <p>
+                          <strong className="text-slate-700 dark:text-slate-200">Especialista:</strong>{' '}
+                          <span className="text-emerald-700 dark:text-emerald-400 font-bold">
+                            {st.tecnico_nombre || (st.modulo === 'SERVICIOS_GENERALES' ? 'Especialista Serv. Generales' : 'Especialista OTIC')}
+                          </span>
+                        </p>
+                      </div>
+
+                      {/* Vista previa motivadora de estrellas */}
+                      <div className="flex items-center gap-1 pt-1">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Star key={s} className="w-4 h-4 text-amber-400 fill-amber-400/30" />
+                        ))}
+                        <span className="text-[10.5px] font-semibold text-amber-700 dark:text-amber-400 ml-1.5">
+                          ¡Cuéntanos cómo fue tu atención!
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onSelectTicketDetail(st.id, st.codigo_correlativo, st.estado)}
+                        className="text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                      >
+                        Ver Detalle
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={(e) => handleOpenSurvey(st, e)}
+                        className="px-4 py-2 bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:brightness-110 text-slate-950 font-black text-xs rounded-xl shadow-md shadow-amber-500/25 transition-all flex items-center gap-1.5 cursor-pointer hover:scale-[1.03] active:scale-95"
+                      >
+                        <Star className="w-4 h-4 fill-slate-950" />
+                        <span>Calificar Servicio Ahora</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
           )}
         </div>
       )}

@@ -41,16 +41,17 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu }) => {
 
   return (
     <>
-      <header className="sticky top-0 z-30 w-full max-w-full bg-gradient-to-r from-[#004624] via-[#006837] to-[#047857] dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 backdrop-blur-md text-white shadow-lg border-b border-emerald-300/20 dark:border-slate-800 print:hidden transition-colors duration-200 overflow-hidden">
-        <div className="w-full max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-14 sm:h-16">
+      <header className="sticky top-0 z-30 w-full max-w-full bg-gradient-to-r from-[#003d1f] via-[#006837] to-[#047857] dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 backdrop-blur-md text-white shadow-lg border-b border-emerald-300/25 dark:border-slate-800/90 print:hidden transition-colors duration-200 overflow-hidden">
+        <div className="absolute bottom-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-emerald-300/40 to-transparent pointer-events-none" />
+        <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+          <div className="flex items-center justify-between h-14 sm:h-16 gap-3">
             {/* Mobile Menu Hamburger Button & Brand Logo */}
-            <div className="flex items-center space-x-2 sm:space-x-3.5 min-w-0 mr-1 sm:mr-3">
+            <div className="flex items-center space-x-2.5 sm:space-x-3.5 min-w-0">
               {user && (
                 <button
                   type="button"
                   onClick={onToggleMobileMenu}
-                  className="p-1.5 sm:p-2 rounded-xl bg-white/10 dark:bg-slate-800 hover:bg-white/20 dark:hover:bg-slate-700 text-white transition-all active:scale-95 md:hidden focus:outline-none focus:ring-2 focus:ring-amber-400 cursor-pointer shrink-0"
+                  className="p-2 rounded-xl bg-white/10 dark:bg-slate-800 hover:bg-white/20 dark:hover:bg-slate-700 text-white transition-all active:scale-95 md:hidden focus:outline-none focus:ring-2 focus:ring-amber-400 cursor-pointer shrink-0 border border-white/15 dark:border-slate-700"
                   title="Abrir menú de módulos"
                   aria-label="Abrir menú de navegación"
                 >
@@ -58,18 +59,23 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu }) => {
                 </button>
               )}
 
-              <div className="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center shrink-0 transition-transform hover:scale-105 duration-200">
+              <div className="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center shrink-0 transition-transform hover:scale-105 duration-200">
                 <img
                   src="./escudo-color.png"
                   alt="Escudo UNALM"
-                  className="w-full h-full object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.4)]"
+                  className="w-full h-full object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]"
                 />
               </div>
               <div className="min-w-0">
-                <span className="font-extrabold text-sm sm:text-lg tracking-tight text-white block leading-tight truncate">
-                  MESA DE AYUDA <span className="text-unalm-300 dark:text-emerald-400 font-semibold">OTIC</span>
-                </span>
-                <span className="text-[9px] sm:text-xs text-unalm-200/90 dark:text-slate-400 block font-normal tracking-wide truncate max-w-[130px] sm:max-w-none">
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  <span className="font-black text-sm sm:text-[17px] tracking-tight text-white leading-none truncate">
+                    MESA DE AYUDA
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-400/20 dark:bg-emerald-500/20 border border-emerald-200/35 dark:border-emerald-500/40 text-emerald-100 dark:text-emerald-300 text-[9px] sm:text-[10px] font-black tracking-wider uppercase leading-none">
+                    OTIC
+                  </span>
+                </div>
+                <span className="text-[9px] sm:text-[11px] text-emerald-100/80 dark:text-slate-400 block font-medium tracking-wide truncate max-w-[155px] sm:max-w-none mt-1 leading-none">
                   Universidad Nacional Agraria La Molina
                 </span>
               </div>

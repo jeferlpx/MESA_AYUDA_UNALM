@@ -123,18 +123,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <button
           onClick={() => handleTabClick(tabKey)}
           className={`w-full flex items-center ${
-            isCollapsed && !isMobileDrawer ? 'justify-center px-2 py-3' : 'justify-between px-3 py-2.5'
-          } rounded-2xl text-xs sm:text-sm font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
+            isCollapsed && !isMobileDrawer ? 'justify-center px-2 py-2.5' : 'justify-between px-2.5 py-2'
+          } rounded-2xl text-xs sm:text-[13px] font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${
             isActive
-              ? `${gradientActive} text-white shadow-md font-bold ring-1 ring-white/20`
-              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+              ? `${gradientActive} text-white shadow-md font-bold ring-1 ring-white/25`
+              : tabKey === 'pending-surveys' && badgeCount && badgeCount > 0
+                ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700/80 shadow-sm shadow-amber-400/20 animate-pulse hover:animate-none'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/90 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
           }`}
-          title={isCollapsed && !isMobileDrawer ? label : undefined}
+          title={
+            tabKey === 'pending-surveys' && badgeCount && badgeCount > 0
+              ? `Tienes ${badgeCount} calificación(es) pendiente(s) por completar`
+              : isCollapsed && !isMobileDrawer
+                ? label
+                : undefined
+          }
         >
-          <div className="flex items-center space-x-3 min-w-0">
-            <div className="relative shrink-0 flex items-center justify-center">
+          <div className="flex items-center space-x-2.5 min-w-0">
+            <div
+              className={`relative shrink-0 flex items-center justify-center w-8 h-8 rounded-xl transition-all duration-150 ${
+                isActive
+                  ? 'bg-white/20 text-white shadow-inner'
+                  : 'bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 group-hover:scale-105 group-hover:shadow-2xs'
+              }`}
+            >
               <IconComponent
-                className={`w-5 h-5 transition-transform duration-150 group-hover:scale-110 ${
+                className={`w-[17px] h-[17px] transition-transform duration-150 ${
                   isActive ? 'text-white' : iconColorClass
                 }`}
               />
@@ -232,19 +246,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
               'bg-gradient-to-r from-amber-600 to-amber-700 shadow-amber-700/20 dark:shadow-amber-950/40'
             )}
 
-          {/* 2. Cola de Tickets / Triage de Mesa de Ayuda */}
+          {/* 2. Cola de Tickets de Mesa de Ayuda */}
           {isSpecialist &&
             renderNavItem(
               'specialist',
               isMesaAyudaSG
-                ? 'Mesa de Ayuda SG (Triage)'
+                ? 'Mesa de Ayuda SG'
                 : isMesaAyuda
-                ? 'Mesa de Ayuda OTIC (Triage)'
+                ? 'Mesa de Ayuda OTIC'
                 : isSGUser
                 ? 'Cola Serv. Generales'
                 : 'Cola de Tickets OTIC',
               isMesaAyudaSG || isMesaAyuda ? Headphones : FolderKanban,
-              'text-unalm-600 dark:text-unalm-300',
+              'text-unalm-600 dark:text-emerald-300',
               'bg-gradient-to-r from-unalm-600 to-unalm-700 shadow-emerald-700/20 dark:shadow-emerald-950/40'
             )}
 
@@ -330,7 +344,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {isAdmin &&
             renderNavItem(
               'admin-catalog',
-              'Catálogo de Servicios & SLAs',
+              'Catálogo de Servicios (Admin)',
               Layers,
               'text-indigo-600 dark:text-indigo-400',
               'bg-gradient-to-r from-indigo-600 to-indigo-700 shadow-indigo-700/20 dark:shadow-indigo-950/40'

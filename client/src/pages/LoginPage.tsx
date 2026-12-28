@@ -323,9 +323,11 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {/* Main Card */}
-        <div className="bg-white/95 dark:bg-slate-900/95 border border-slate-200/90 dark:border-slate-800/90 backdrop-blur-xl py-6 px-5 sm:px-8 shadow-2xl shadow-slate-900/10 dark:shadow-black/50 rounded-3xl relative z-30 transition-colors duration-300">
+        <div className="bg-white/95 dark:bg-slate-900/95 border border-slate-200/90 dark:border-slate-800/90 backdrop-blur-2xl py-6 px-5 sm:px-8 shadow-[0_20px_60px_-15px_rgba(15,23,42,0.18)] dark:shadow-[0_24px_70px_-15px_rgba(0,0,0,0.65)] rounded-3xl relative z-30 overflow-hidden transition-all duration-300 animate-soft-fade-up">
+          {/* Franja institucional superior */}
+          <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#004624] via-emerald-500 to-sky-500" />
           {/* Pestañas de Navegación: Iniciar Sesión / Registrarme */}
-          <div className="flex items-center p-1 bg-slate-100 dark:bg-slate-950/80 rounded-2xl border border-slate-200 dark:border-slate-800 mb-5">
+          <div className="flex items-center p-1 bg-slate-100/90 dark:bg-slate-950/90 rounded-2xl border border-slate-200/90 dark:border-slate-800 mb-5 shadow-inner">
             <button
               type="button"
               onClick={() => {
@@ -333,9 +335,9 @@ export const LoginPage: React.FC = () => {
                 setError(null);
                 setSuccessMsg(null);
               }}
-              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-2 cursor-pointer ${
+              className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all duration-150 flex items-center justify-center space-x-2 cursor-pointer ${
                 authMode === 'login'
-                  ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white shadow-md shadow-blue-900/20 dark:shadow-blue-900/30 font-extrabold'
+                  ? 'bg-gradient-to-r from-[#006837] to-emerald-600 text-white shadow-md shadow-emerald-900/25 font-extrabold'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }`}
             >
@@ -350,9 +352,9 @@ export const LoginPage: React.FC = () => {
                 setError(null);
                 setSuccessMsg(null);
               }}
-              className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center space-x-2 cursor-pointer ${
+              className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all duration-150 flex items-center justify-center space-x-2 cursor-pointer ${
                 authMode === 'register'
-                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-900/20 dark:shadow-emerald-900/30 font-extrabold'
+                  ? 'bg-gradient-to-r from-sky-600 to-indigo-600 text-white shadow-md shadow-sky-900/25 font-extrabold'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }`}
             >
@@ -578,7 +580,7 @@ export const LoginPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={loadingLdap}
-                  className="w-full relative group overflow-hidden rounded-2xl p-3 sm:p-3.5 text-white font-bold transition-all duration-200 cursor-pointer shadow-xl border border-sky-400/50 hover:border-sky-300 bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-700 hover:from-sky-500 hover:via-blue-500 hover:to-indigo-600 shadow-sky-900/20 dark:shadow-sky-950/70 hover:shadow-sky-500/25 active:scale-[0.99] disabled:opacity-50"
+                  className="w-full relative group overflow-hidden rounded-2xl p-3 sm:p-3.5 text-white font-bold transition-all duration-200 cursor-pointer shadow-xl border border-emerald-400/40 hover:border-emerald-300 bg-gradient-to-r from-[#004624] via-[#006837] to-emerald-600 hover:brightness-110 shadow-emerald-900/25 dark:shadow-emerald-950/70 active:scale-[0.99] disabled:opacity-50"
                   title="Ingreso institucional validando con el Controlador de Dominio de lamolina.edu.pe"
                 >
                   <div className="absolute inset-0 w-1/2 h-full bg-gradient-to-r from-transparent via-white/20 to-transparent -skew-x-12 -translate-x-full group-hover:translate-x-[300%] transition-transform duration-1000 ease-out pointer-events-none" />
@@ -1053,63 +1055,66 @@ export const LoginPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Experiencia de Bienvenida Armoniosa & Entrada Satisfactoria al Sistema */}
+      {/* Experiencia de Bienvenida & Entrada Institucional Moderna */}
       {welcomeUser && (
         <div
-          className={`fixed inset-0 z-[9999] bg-slate-950/90 backdrop-blur-xl flex items-center justify-center p-4 transition-all duration-350 ease-out ${
+          className={`fixed inset-0 z-[9999] bg-slate-950/75 backdrop-blur-xl flex items-center justify-center p-4 transition-all duration-350 ease-out ${
             isWelcomeFading
               ? 'opacity-0 scale-95 pointer-events-none'
-              : 'opacity-100 scale-100 animate-in fade-in zoom-in-95'
+              : 'opacity-100 scale-100 animate-modal-backdrop'
           }`}
         >
-          <div className="relative w-full max-w-md bg-slate-900/95 border border-emerald-500/40 rounded-3xl p-6 sm:p-8 shadow-[0_0_60px_rgba(16,185,129,0.25)] text-center overflow-hidden">
-            {/* Resplandor radial superior */}
-            <div className="absolute -top-20 left-1/2 -translate-x-1/2 w-64 h-64 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />
+          <div className="relative w-full max-w-md bg-white/95 dark:bg-slate-900/95 border border-emerald-200/80 dark:border-emerald-500/35 rounded-3xl p-6 sm:p-8 shadow-[0_24px_80px_rgba(0,0,0,0.35)] text-center overflow-hidden animate-modal-panel">
+            {/* Franja superior institucional */}
+            <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#004624] via-emerald-500 to-sky-500" />
+            <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-64 h-64 bg-emerald-400/20 dark:bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />
 
-            {/* Escudo Oficial UNALM con brillo esmeralda armónico y contorno transparente */}
+            {/* Escudo Oficial UNALM con halo suave */}
             <div className="relative py-2 flex items-center justify-center">
-              <img
-                src="/escudo-color.png"
-                alt="Escudo UNALM"
-                className="w-20 h-20 sm:w-24 sm:h-24 object-contain filter drop-shadow-[0_0_26px_rgba(16,185,129,0.95)] animate-shield-glow"
-              />
+              <div className="w-24 h-24 rounded-3xl bg-emerald-50/80 dark:bg-emerald-950/50 border border-emerald-200/70 dark:border-emerald-700/50 flex items-center justify-center shadow-lg">
+                <img
+                  src="/escudo-color.png"
+                  alt="Escudo UNALM"
+                  className="w-18 h-18 sm:w-20 sm:h-20 object-contain drop-shadow-[0_4px_16px_rgba(16,185,129,0.5)] animate-shield-glow"
+                />
+              </div>
             </div>
 
             {/* Chip de Éxito de Autenticación */}
-            <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-xs font-bold tracking-wide mt-3 shadow-inner">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Autenticación Exitosa • Directorio Activo</span>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-800 dark:text-emerald-300 text-[11px] font-extrabold tracking-wide mt-3">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Sesión Verificada • Directorio Activo</span>
             </div>
 
             {/* Saludo Personalizado de Bienvenida */}
-            <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-3">
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight mt-3">
               ¡Bienvenido(a)!
             </h2>
-            <p className="text-base sm:text-lg font-extrabold text-emerald-400 mt-0.5 capitalize">
+            <p className="text-base sm:text-lg font-extrabold bg-gradient-to-r from-[#006837] to-emerald-600 dark:from-emerald-400 dark:to-teal-300 bg-clip-text text-transparent mt-0.5 capitalize">
               {welcomeUser.nombres.toLowerCase()} {welcomeUser.apellidos.toLowerCase()}
             </p>
 
             {/* Dependencia & Rol */}
-            <div className="mt-4 flex flex-col items-center gap-1.5">
-              <div className="px-3 py-1 rounded-xl bg-slate-800/80 border border-slate-700/80 text-slate-300 text-xs font-medium max-w-full truncate shadow-xs">
-                🏛️ {welcomeUser.facultadDependencia || 'Universidad Nacional Agraria La Molina'}
+            <div className="mt-4 flex flex-col items-center gap-2">
+              <div className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 text-xs font-semibold max-w-full truncate">
+                {welcomeUser.facultadDependencia || 'Universidad Nacional Agraria La Molina'}
               </div>
-              <div className="px-3 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[11px] font-bold">
+              <div className="px-3 py-0.5 rounded-full bg-sky-50 dark:bg-sky-500/15 border border-sky-200 dark:border-sky-500/30 text-sky-800 dark:text-sky-300 text-[11px] font-extrabold">
                 Rol: {welcomeUser.rolNombre || welcomeUser.rol}
               </div>
             </div>
 
             {/* Barra Armónica de Carga e Ingreso */}
             <div className="mt-6 space-y-2">
-              <div className="flex items-center justify-between text-[11px] text-slate-400 font-medium px-1">
-                <span className="flex items-center space-x-1.5">
-                  <Sparkles className="w-3 h-3 text-emerald-400 animate-spin" />
-                  <span>Iniciando su espacio de trabajo institucional...</span>
+              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 font-semibold px-1">
+                <span className="flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 animate-spin" />
+                  <span>Preparando tu panel institucional...</span>
                 </span>
-                <span className="text-emerald-400 font-bold">Ingresando</span>
+                <span className="text-emerald-700 dark:text-emerald-400 font-extrabold">Ingresando</span>
               </div>
-              <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                <div className="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-sky-400 rounded-full animate-progress-fill" />
+              <div className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div className="h-full bg-gradient-to-r from-[#006837] via-emerald-500 to-sky-500 rounded-full animate-progress-fill" />
               </div>
             </div>
           </div>

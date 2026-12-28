@@ -21,6 +21,8 @@ import {
   Building2,
   Loader2,
   RotateCcw,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import { PaginationControls } from '../components/PaginationControls';
 
@@ -63,6 +65,7 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
   const [filterTechnicianId, setFilterTechnicianId] = useState<string>('ALL');
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
+  const [resolutionSort, setResolutionSort] = useState<'desc' | 'asc'>('desc');
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [downloadingExcel, setDownloadingExcel] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
@@ -175,12 +178,16 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
       if (filterRating === '5_STAR') return t.encuesta_puntuacion === 5;
 
       return true;
+    }).sort((a, b) => {
+      const timeA = new Date(a.fecha_resolucion || a.actualizado_en || 0).getTime();
+      const timeB = new Date(b.fecha_resolucion || b.actualizado_en || 0).getTime();
+      return resolutionSort === 'desc' ? timeB - timeA : timeA - timeB;
     });
-  }, [tickets, searchQuery, filterCategoryId, filterTechnicianId, dateFrom, dateTo, filterRating]);
+  }, [tickets, searchQuery, filterCategoryId, filterTechnicianId, dateFrom, dateTo, filterRating, resolutionSort]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, filterRating, filterCategoryId, filterTechnicianId, dateFrom, dateTo, tickets.length]);
+  }, [searchQuery, filterRating, filterCategoryId, filterTechnicianId, dateFrom, dateTo, resolutionSort, tickets.length]);
 
   const hasActiveFilters = Boolean(
     searchQuery.trim() ||
@@ -260,49 +267,50 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
   };
 
   return (
-    <div className="space-y-5 w-full max-w-[1600px] min-w-0 mx-auto px-2 sm:px-4 py-2 sm:py-4 animate-in fade-in duration-300 overflow-hidden">
+    <div className="space-y-4 w-full max-w-[1600px] min-w-0 mx-auto px-2 sm:px-4 py-1.5 sm:py-3 animate-soft-fade-up overflow-hidden">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-unalm-950 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div>
-          <div className="flex items-center space-x-2 text-emerald-400 font-bold text-xs uppercase tracking-wider mb-1.5">
-            <CheckCircle2 className="w-4 h-4" />
+      <div className="relative bg-gradient-to-br from-[#004624] via-[#006837] to-[#0f766e] dark:from-slate-900 dark:via-emerald-950/80 dark:to-slate-900 rounded-3xl p-5 sm:p-7 text-white shadow-lg border border-emerald-400/20 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-5 overflow-hidden">
+        <div className="absolute -top-16 -right-16 w-64 h-64 rounded-full bg-emerald-300/15 blur-3xl pointer-events-none" />
+        <div className="relative z-10">
+          <div className="inline-flex items-center space-x-2 text-emerald-200 dark:text-emerald-400 font-extrabold text-[11px] uppercase tracking-wider mb-1.5 bg-white/10 dark:bg-emerald-950/60 px-2.5 py-1 rounded-full border border-white/15 dark:border-emerald-800/70">
+            <CheckCircle2 className="w-3.5 h-3.5" />
             <span>Historial Técnico de Atención Cerrada</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
             Mis Requerimientos Atendidos
           </h1>
-          <p className="mt-1.5 text-slate-300 text-xs sm:text-sm max-w-2xl leading-relaxed">
-            Consulte el registro histórico de todas las incidencias y solicitudes técnicas resueltas por usted, con sus calificaciones de satisfacción y soluciones aplicadas.
+          <p className="mt-1 text-emerald-50/85 dark:text-slate-300 text-xs sm:text-sm max-w-2xl leading-relaxed">
+            Consulte el registro histórico de todas las incidencias y solicitudes técnicas resueltas, con sus soluciones aplicadas y exportación profesional.
           </p>
         </div>
 
         {/* Quick KPI stats in banner */}
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="bg-slate-800/80 border border-slate-700/80 p-4 rounded-2xl text-center min-w-[110px] shadow-md backdrop-blur-xs">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+        <div className="relative z-10 flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <div className="bg-white/12 dark:bg-slate-900/70 border border-white/20 dark:border-slate-700/80 px-4 py-3.5 rounded-2xl text-center min-w-[112px] shadow-sm backdrop-blur-md">
+            <span className="text-[10px] font-extrabold text-emerald-100/85 dark:text-slate-400 uppercase tracking-wider block">
               Total Resueltos
             </span>
-            <span className="text-2xl font-black text-white mt-0.5 block">{totalAttended}</span>
+            <span className="text-2xl font-black text-white mt-0.5 block tabular-nums">{totalAttended}</span>
           </div>
 
           {/* CSAT Promedio (Oculto para rol técnico) */}
           {!isTechRole && (
-            <div className="bg-slate-800/80 border border-slate-700/80 p-4 rounded-2xl text-center min-w-[110px] shadow-md backdrop-blur-xs">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+            <div className="bg-white/12 dark:bg-slate-900/70 border border-white/20 dark:border-slate-700/80 px-4 py-3.5 rounded-2xl text-center min-w-[112px] shadow-sm backdrop-blur-md">
+              <span className="text-[10px] font-extrabold text-emerald-100/85 dark:text-slate-400 uppercase tracking-wider block">
                 Promedio CSAT
               </span>
-              <div className="flex items-center justify-center space-x-1 mt-0.5 text-amber-400 font-black text-2xl">
-                <Star className="w-5 h-5 fill-amber-400" />
+              <div className="flex items-center justify-center space-x-1 mt-0.5 text-amber-300 font-black text-2xl tabular-nums">
+                <Star className="w-5 h-5 fill-amber-300" />
                 <span>{avgRating}</span>
               </div>
             </div>
           )}
 
-          <div className="bg-slate-800/80 border border-slate-700/80 p-4 rounded-2xl text-center min-w-[110px] shadow-md backdrop-blur-xs">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-              Efectividad
+          <div className="bg-white/12 dark:bg-slate-900/70 border border-white/20 dark:border-slate-700/80 px-4 py-3.5 rounded-2xl text-center min-w-[112px] shadow-sm backdrop-blur-md">
+            <span className="text-[10px] font-extrabold text-emerald-100/85 dark:text-slate-400 uppercase tracking-wider block">
+              Filtrados
             </span>
-            <span className="text-2xl font-black text-emerald-400 mt-0.5 block">100%</span>
+            <span className="text-2xl font-black text-emerald-300 mt-0.5 block tabular-nums">{filteredTickets.length}</span>
           </div>
         </div>
       </div>
@@ -439,34 +447,68 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
       </div>
 
       {/* Attended Tickets Table */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-xs overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/80">
-          <div className="flex items-center space-x-2">
-            <FileCheck2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-xs hover:shadow-md transition-shadow duration-200 overflow-hidden">
+        <div className="h-1 w-full bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500" />
+        <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/90">
+          <div className="flex items-center space-x-2.5">
+            <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-2xs">
+              <FileCheck2 className="w-3.5 h-3.5" />
+            </div>
             <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">
               Listado de Requerimientos Atendidos y Cerrados
             </h3>
           </div>
-          <span className="text-xs font-bold px-3 py-1 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-full">
-            {filteredTickets.length} tickets encontrados
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setResolutionSort((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+              className="md:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 cursor-pointer"
+              title="Cambiar orden por fecha de resolución"
+            >
+              {resolutionSort === 'desc' ? <ArrowDown className="w-3 h-3 text-emerald-600 dark:text-emerald-400" /> : <ArrowUp className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />}
+              <span>{resolutionSort === 'desc' ? 'Más recientes' : 'Más antiguos'}</span>
+            </button>
+            <span className="text-xs font-extrabold px-3 py-1 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-full tabular-nums">
+              {filteredTickets.length} tickets encontrados
+            </span>
+          </div>
         </div>
 
         {/* Desktop Table View — Encapsulada para visualizarse completa en pantalla sin scroll horizontal */}
         <div className="hidden md:block w-full">
           <table className="w-full table-fixed text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-100/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 font-bold border-b border-slate-200 dark:border-slate-700 text-[11px] tracking-wide">
-                <th className={`py-3 px-3 ${isTechRole ? 'w-[12%]' : 'w-[11%]'}`}>CÓDIGO</th>
-                <th className={`py-3 px-3 ${isTechRole ? 'w-[26%]' : 'w-[23%]'}`}>ASUNTO & SERVICIO</th>
-                <th className={`py-3 px-3 ${isTechRole ? 'w-[21%]' : 'w-[19%]'}`}>SOLICITANTE</th>
-                <th className="py-3 px-2.5 w-[10%]">RESOLUCIÓN</th>
-                <th className={`py-3 px-3 ${isTechRole ? 'w-[22%]' : 'w-[20%]'}`}>SOLUCIÓN APLICADA</th>
-                {!isTechRole && <th className="py-3 px-2 w-[8%] text-center">CSAT</th>}
-                <th className="py-3 px-3 w-[9%] text-right print:hidden">ACCIÓN</th>
+              <tr className="bg-slate-100/80 dark:bg-slate-800/80 text-slate-600 dark:text-slate-200 font-extrabold uppercase border-b border-slate-200 dark:border-slate-700 text-[10.5px] tracking-wider select-none">
+                <th className={`py-3.5 px-3 ${isTechRole ? 'w-[12%]' : 'w-[11%]'}`}>CÓDIGO</th>
+                <th className={`py-3.5 px-3 ${isTechRole ? 'w-[25%]' : 'w-[22%]'}`}>ASUNTO & SERVICIO</th>
+                <th className={`py-3.5 px-3 ${isTechRole ? 'w-[20%]' : 'w-[18%]'}`}>SOLICITANTE</th>
+                <th
+                  onClick={() => setResolutionSort((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+                  title={
+                    resolutionSort === 'desc'
+                      ? 'Ordenado por más reciente — clic para ver más antiguos primero'
+                      : 'Ordenado por más antiguo — clic para ver más recientes primero'
+                  }
+                  className="py-3.5 px-2.5 w-[12%] cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors"
+                >
+                  <div className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
+                    <span>RESOLUCIÓN</span>
+                    {resolutionSort === 'desc' ? (
+                      <ArrowDown className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <ArrowUp className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                  </div>
+                </th>
+                <th className={`py-3.5 px-3 ${isTechRole ? 'w-[22%]' : 'w-[20%]'}`}>SOLUCIÓN APLICADA</th>
+                {!isTechRole && <th className="py-3.5 px-2 w-[8%] text-center">CSAT</th>}
+                <th className="py-3.5 px-3 w-[9%] text-right print:hidden">ACCIÓN</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody
+              key={resolutionSort}
+              className="divide-y divide-slate-100 dark:divide-slate-800/80 animate-tab-panel"
+            >
               {loading ? (
                 <TableSkeleton rows={5} columns={isTechRole ? 6 : 7} />
               ) : filteredTickets.length === 0 ? (

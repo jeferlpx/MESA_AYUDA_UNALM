@@ -143,6 +143,7 @@ export interface Ticket {
   canal_origen: string;
   fecha_apertura: string;
   fecha_asignacion?: string | null;
+  fecha_revision_tecnico?: string | null;
   fecha_primera_respuesta?: string;
   fecha_limite_respuesta?: string;
   fecha_limite_resolucion?: string;

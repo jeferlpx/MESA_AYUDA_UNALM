@@ -238,21 +238,33 @@ export const EmergencyTicketModal: React.FC<EmergencyTicketModalProps> = ({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="" maxWidth="3xl">
-      <div className="space-y-6">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Ticket de Emergencia / Regularización"
+      subtitle="Mesa de Ayuda OTIC • Atención inmediata y regularización"
+      maxWidth="3xl"
+      accentBarClassName="bg-gradient-to-r from-rose-600 via-red-600 to-orange-500"
+      headerAccent={
+        <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-600 to-orange-600 text-white flex items-center justify-center shadow-sm">
+          <AlertOctagon className="w-5 h-5 animate-pulse" />
+        </div>
+      }
+    >
+      <div className="space-y-5 animate-soft-fade-up">
         {/* Header Alert Banner */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 text-white shadow-lg relative overflow-hidden">
+        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-rose-600 via-red-600 to-orange-600 text-white shadow-lg relative overflow-hidden">
           <div className="relative z-10 flex items-start space-x-3.5">
-            <div className="p-3 bg-white/20 rounded-xl shrink-0 backdrop-blur-xs">
+            <div className="p-3 bg-white/20 rounded-xl shrink-0 backdrop-blur-xs border border-white/20">
               <AlertOctagon className="w-6 h-6 text-white animate-pulse" />
             </div>
             <div>
-              <div className="flex items-center space-x-2">
-                <span className="px-2 py-0.5 bg-black/30 rounded-md text-[10px] font-black uppercase tracking-wider">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2 py-0.5 bg-black/25 rounded-full text-[10px] font-black uppercase tracking-wider">
                   Mesa de Ayuda OTIC
                 </span>
-                <span className="text-[11px] font-semibold text-red-100">
-                  Canal de Atención Inmediata & Regularización
+                <span className="text-[11px] font-semibold text-rose-100">
+                  Canal de Atención Inmediata &amp; Regularización
                 </span>
               </div>
               <h2 className="text-lg sm:text-xl font-black tracking-tight mt-1">

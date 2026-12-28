@@ -261,6 +261,7 @@ export async function runDatabaseMigrations(): Promise<void> {
       `ALTER TABLE usuarios ADD COLUMN ultimo_user_agent VARCHAR(255) NULL`,
       `ALTER TABLE usuarios ADD COLUMN sesion_activa TINYINT(1) NOT NULL DEFAULT 0`,
       `ALTER TABLE tickets ADD COLUMN fecha_asignacion DATETIME NULL AFTER fecha_apertura`,
+      `ALTER TABLE tickets ADD COLUMN fecha_revision_tecnico DATETIME NULL AFTER fecha_asignacion`,
     ];
     for (const ddl of securityAlterColumns) {
       try {

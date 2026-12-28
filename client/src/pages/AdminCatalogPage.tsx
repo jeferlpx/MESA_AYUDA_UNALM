@@ -606,7 +606,7 @@ export const AdminCatalogPage: React.FC = () => {
                       </div>
 
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-400 text-[11px]">SLAs Ref:</span>
+                        <span className="text-slate-400 text-[11px]">Tiempos Ref.:</span>
                         <span className="font-semibold text-slate-700 text-[11px]">
                           Resp: {c.sla_horas_respuesta}h • Resol: {c.sla_horas_resolucion}h
                         </span>
