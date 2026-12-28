@@ -13,7 +13,8 @@ import {
   DashboardMetrics,
   AssignedTechnician,
 } from '../types';
-import { calculateSLADeadlines } from '../utils/sla';
+import { addBusinessMinutes, calculateBusinessMinutesBetween, calculateSLADeadlines } from '../utils/sla';
+import { parseInventoryCodes } from '../utils/inventoryCodes';
 
 export class TicketModel {
   static async findById(id: number): Promise<TicketDB | null> {
@@ -395,6 +396,10 @@ export class TicketModel {
     creadoPorId?: number | null;
   }): Promise<number> {
     const estadoInicial = data.tecnicoId ? 'ASIGNADO' : 'REPORTADO';
+    const parsedEquipCodes = data.esEquipo ? parseInventoryCodes(data.numeroInventario) : [];
+    const normalizedInventoryStr = parsedEquipCodes.length > 0
+      ? parsedEquipCodes.join(', ')
+      : (data.numeroInventario ? data.numeroInventario.trim() : null);
 
     const [result] = await dbPool.query<ResultSetHeader>(
       `INSERT INTO tickets (
@@ -429,14 +434,24 @@ export class TicketModel {
         data.fechaLimiteRespuesta || null,
         data.fechaLimiteResolucion || null,
         data.esEquipo ? 1 : 0,
-        data.numeroInventario ? data.numeroInventario.trim() : null,
+        normalizedInventoryStr,
         data.esEmergencia ? 1 : 0,
         data.justificacionEmergencia ? data.justificacionEmergencia.trim() : null,
         data.creadoPorId || null,
       ]
     );
 
-    return result.insertId;
+    const insertedId = result.insertId;
+    if (insertedId && parsedEquipCodes.length > 0) {
+      for (const code of parsedEquipCodes) {
+        await dbPool.query(
+          `INSERT IGNORE INTO ticket_equipos (ticket_id, numero_inventario) VALUES (?, ?)`,
+          [insertedId, code]
+        );
+      }
+    }
+
+    return insertedId;
   }
 
   static async getHistoryByEquipment(numeroInventario: string): Promise<TicketDB[]> {
@@ -444,7 +459,7 @@ export class TicketModel {
     if (!cleaned) return [];
 
     const [rows] = await dbPool.query<RowDataPacket[]>(
-      `SELECT t.*,
+      `SELECT DISTINCT t.*,
               CONCAT(sol.nombres, ' ', sol.apellidos) as solicitante_nombre,
               sol.email as solicitante_email,
               sol.facultad_dependencia as solicitante_dependencia,
@@ -455,9 +470,11 @@ export class TicketModel {
        INNER JOIN usuarios sol ON t.solicitante_id = sol.id
        LEFT JOIN usuarios tec ON t.tecnico_id = tec.id
        INNER JOIN categorias_servicio cat ON t.categoria_id = cat.id
-       WHERE LOWER(t.numero_inventario) = LOWER(?)
+       LEFT JOIN ticket_equipos te ON te.ticket_id = t.id
+       WHERE LOWER(te.numero_inventario) = LOWER(?)
+          OR LOWER(t.numero_inventario) = LOWER(?)
        ORDER BY t.fecha_apertura DESC`,
-      [cleaned]
+      [cleaned, cleaned]
     );
 
     return rows as TicketDB[];
@@ -466,8 +483,8 @@ export class TicketModel {
   static async getEquipmentSummary(filters?: { search?: string; modulo?: string; estado?: string }): Promise<any[]> {
     let sql = `
       SELECT 
-        t.numero_inventario,
-        COUNT(t.id) as total_tickets,
+        te.numero_inventario,
+        COUNT(DISTINCT t.id) as total_tickets,
         SUM(CASE WHEN t.estado IN ('RESUELTO', 'CERRADO') THEN 1 ELSE 0 END) as tickets_resueltos,
         SUM(CASE WHEN t.estado IN ('REPORTADO', 'ASIGNADO', 'EN_PROCESO', 'OBSERVADO') THEN 1 ELSE 0 END) as tickets_activos,
         MAX(t.fecha_apertura) as ultima_atencion,
@@ -480,11 +497,12 @@ export class TicketModel {
         SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(CONCAT(tec.nombres, ' ', tec.apellidos), 'Sin asignar') ORDER BY t.fecha_apertura DESC SEPARATOR ' || '), ' || ', 1) as ultimo_tecnico,
         SUBSTRING_INDEX(GROUP_CONCAT(cat.nombre ORDER BY t.fecha_apertura DESC SEPARATOR ' || '), ' || ', 1) as ultima_categoria,
         SUBSTRING_INDEX(GROUP_CONCAT(t.modulo ORDER BY t.fecha_apertura DESC), ',', 1) as ultimo_modulo
-      FROM tickets t
+      FROM ticket_equipos te
+      INNER JOIN tickets t ON te.ticket_id = t.id
       INNER JOIN usuarios sol ON t.solicitante_id = sol.id
       LEFT JOIN usuarios tec ON t.tecnico_id = tec.id
       INNER JOIN categorias_servicio cat ON t.categoria_id = cat.id
-      WHERE t.numero_inventario IS NOT NULL AND TRIM(t.numero_inventario) != ''
+      WHERE te.numero_inventario IS NOT NULL AND TRIM(te.numero_inventario) != ''
     `;
 
     const params: any[] = [];
@@ -496,11 +514,11 @@ export class TicketModel {
 
     if (filters?.search && filters.search.trim() !== '') {
       const q = `%${filters.search.trim()}%`;
-      sql += ` AND (t.numero_inventario LIKE ? OR t.titulo LIKE ? OR sol.facultad_dependencia LIKE ? OR sol.nombres LIKE ? OR sol.apellidos LIKE ? OR cat.nombre LIKE ?)`;
+      sql += ` AND (te.numero_inventario LIKE ? OR t.titulo LIKE ? OR sol.facultad_dependencia LIKE ? OR sol.nombres LIKE ? OR sol.apellidos LIKE ? OR cat.nombre LIKE ?)`;
       params.push(q, q, q, q, q, q);
     }
 
-    sql += ` GROUP BY t.numero_inventario ORDER BY ultima_atencion DESC`;
+    sql += ` GROUP BY te.numero_inventario ORDER BY ultima_atencion DESC`;
 
     const [rows] = await dbPool.query<RowDataPacket[]>(sql, params);
 
@@ -523,17 +541,62 @@ export class TicketModel {
     materialesUsados?: string,
     materialesSobrantes?: string
   ): Promise<void> {
+    const [curRows] = await dbPool.query<RowDataPacket[]>(
+      `SELECT estado, prioridad, sla_pausado, sla_pausado_desde, sla_minutos_pausados,
+              fecha_primera_respuesta, fecha_limite_respuesta, fecha_limite_resolucion
+       FROM tickets WHERE id = ? LIMIT 1`,
+      [ticketId]
+    );
+    const current = curRows[0];
+    const now = new Date();
+    const PAUSE_STATES = new Set<string>(['OBSERVADO', 'ESPERA_MATERIALES_SOLICITANTE']);
+
     const updates: string[] = ['estado = ?'];
     const params: any[] = [nuevoEstado];
 
+    if (current) {
+      const isCurrentlyPaused = Boolean(current.sla_pausado);
+      const shouldPause = PAUSE_STATES.has(nuevoEstado);
+      const isCritical24x7 = current.prioridad === 'CRITICA';
+
+      if (!isCurrentlyPaused && shouldPause) {
+        updates.push('sla_pausado = 1', 'sla_pausado_desde = ?');
+        params.push(now);
+      } else if (isCurrentlyPaused && !shouldPause) {
+        const pausedFrom = current.sla_pausado_desde ? new Date(current.sla_pausado_desde) : now;
+        const pausedMins = calculateBusinessMinutesBetween(pausedFrom, now, isCritical24x7);
+        const totalPaused = (Number(current.sla_minutos_pausados) || 0) + pausedMins;
+
+        updates.push('sla_pausado = 0', 'sla_pausado_desde = NULL', 'sla_minutos_pausados = ?');
+        params.push(totalPaused);
+
+        if (pausedMins > 0) {
+          if (current.fecha_limite_resolucion) {
+            const shiftedRes = addBusinessMinutes(new Date(current.fecha_limite_resolucion), pausedMins, isCritical24x7);
+            updates.push('fecha_limite_resolucion = ?');
+            params.push(shiftedRes);
+          }
+          if (!current.fecha_primera_respuesta && current.fecha_limite_respuesta) {
+            const shiftedResp = addBusinessMinutes(new Date(current.fecha_limite_respuesta), pausedMins, isCritical24x7);
+            updates.push('fecha_limite_respuesta = ?');
+            params.push(shiftedResp);
+          }
+        }
+      }
+    }
+
     if (nuevoEstado === 'ASIGNADO' || nuevoEstado === 'EN_EJECUCION') {
       updates.push(`fecha_primera_respuesta = IFNULL(fecha_primera_respuesta, ?)`);
-      params.push(new Date());
+      params.push(now);
     }
 
     if (nuevoEstado === 'RESUELTO') {
       updates.push(`fecha_resolucion = ?`);
-      params.push(new Date());
+      params.push(now);
+      if (current?.fecha_limite_resolucion) {
+        updates.push('cumplio_sla_resolucion = ?');
+        params.push(now.getTime() <= new Date(current.fecha_limite_resolucion).getTime() ? 1 : 0);
+      }
     }
 
     if (solucionDetalle !== undefined) {
@@ -593,6 +656,9 @@ export class TicketModel {
            complejidad = ?,
            fecha_limite_resolucion = ?,
            estado = 'ASIGNADO',
+           sla_pausado = 0,
+           sla_pausado_desde = NULL,
+           fecha_asignacion = COALESCE(fecha_asignacion, NOW()),
            fecha_primera_respuesta = IFNULL(fecha_primera_respuesta, NOW())
        WHERE id = ?`,
       [tecnicoId, complejidad, fechaLimiteResolucion, ticketId]
@@ -833,9 +899,13 @@ export class TicketModel {
     let sql = `
       SELECT l.*, 
              CONCAT(u.nombres, ' ', u.apellidos) as usuario_nombre,
+             u.email as usuario_email,
+             u.facultad_dependencia as usuario_dependencia,
              r.nombre as usuario_rol,
              t.codigo_correlativo as ticket_codigo,
-             t.titulo as ticket_titulo
+             t.titulo as ticket_titulo,
+             t.estado as ticket_estado,
+             t.modulo as ticket_modulo
       FROM logs_auditoria l
       LEFT JOIN usuarios u ON l.usuario_id = u.id
       LEFT JOIN roles r ON u.rol_id = r.id
@@ -850,9 +920,9 @@ export class TicketModel {
     }
 
     if (filters?.search) {
-      sql += ` AND (t.codigo_correlativo LIKE ? OR u.nombres LIKE ? OR u.apellidos LIKE ? OR l.valor_nuevo LIKE ?)`;
+      sql += ` AND (t.codigo_correlativo LIKE ? OR u.nombres LIKE ? OR u.apellidos LIKE ? OR u.email LIKE ? OR l.accion LIKE ? OR l.valor_anterior LIKE ? OR l.valor_nuevo LIKE ? OR l.ip_origen LIKE ?)`;
       const q = `%${filters.search}%`;
-      params.push(q, q, q, q);
+      params.push(q, q, q, q, q, q, q, q);
     }
 
     sql += ` ORDER BY l.id DESC LIMIT ?`;
@@ -874,7 +944,7 @@ export class TicketModel {
         SUM(CASE WHEN estado = 'ASIGNADO' THEN 1 ELSE 0 END) as asignados,
         SUM(CASE WHEN estado = 'RESUELTO' THEN 1 ELSE 0 END) as resueltos,
         AVG(CASE WHEN estado = 'RESUELTO' AND fecha_resolucion IS NOT NULL 
-            THEN TIMESTAMPDIFF(MINUTE, fecha_apertura, fecha_resolucion) / 60.0 ELSE NULL END) as avg_resolution_hours
+            THEN GREATEST(0, TIMESTAMPDIFF(MINUTE, COALESCE(fecha_asignacion, fecha_apertura), fecha_resolucion)) / 60.0 ELSE NULL END) as avg_resolution_hours
       FROM tickets
       ${whereModulo}
     `, moduloParams);
@@ -919,7 +989,7 @@ export class TicketModel {
         SUM(CASE WHEN t.estado = 'ASIGNADO' THEN 1 ELSE 0 END) as asignados,
         SUM(CASE WHEN t.estado = 'RESUELTO' THEN 1 ELSE 0 END) as resueltos,
         AVG(CASE WHEN t.estado = 'RESUELTO' AND t.fecha_resolucion IS NOT NULL 
-            THEN TIMESTAMPDIFF(MINUTE, t.fecha_apertura, t.fecha_resolucion) / 60.0 ELSE NULL END) as tiempoPromedioHoras,
+            THEN GREATEST(0, TIMESTAMPDIFF(MINUTE, COALESCE(t.fecha_asignacion, t.fecha_apertura), t.fecha_resolucion)) / 60.0 ELSE NULL END) as tiempoPromedioHoras,
         (SELECT AVG(es.puntuacion) FROM encuestas_satisfaccion es WHERE es.tecnico_id = u.id) as calificacionPromedio
       FROM usuarios u
       INNER JOIN roles r ON u.rol_id = r.id

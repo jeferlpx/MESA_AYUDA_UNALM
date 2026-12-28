@@ -104,6 +104,8 @@ export const api = {
     apiFetch('/auth/ldap-status'),
   register: (data: { nombres?: string; apellidos?: string; nombreCompleto?: string; email: string; password: string; facultadDependencia: string; telefono?: string; anexo?: string }) => 
     apiFetch('/auth/register', { method: 'POST', body: JSON.stringify(data) }),
+  getRegistroChallenge: () =>
+    apiFetch('/auth/registro-challenge'),
   solicitarCuenta: (data: {
     nombreCompleto: string;
     dni: string;
@@ -112,6 +114,9 @@ export const api = {
     facultadDependencia: string;
     celular: string;
     anexo?: string;
+    challengeToken: string;
+    challengeAnswer: string;
+    hp?: string;
   }) => apiFetch('/auth/solicitar-cuenta', { method: 'POST', body: JSON.stringify(data) }),
   getProfile: () => 
     apiFetch('/auth/me'),
@@ -149,6 +154,42 @@ export const api = {
     apiFetch('/catalog/categories/reorder', { method: 'PUT', body: JSON.stringify({ orders }) }),
   deleteCategory: (id: number) =>
     apiFetch(`/catalog/categories/${id}`, { method: 'DELETE' }),
+  getCatalogBannerConfig: () => apiFetch('/catalog/banner-config'),
+  updateCatalogBannerConfig: (data: {
+    mode: 'gradient' | 'image';
+    gradient: string;
+    imageUrl?: string;
+    overlayOpacity?: number;
+  }) => apiFetch('/catalog/banner-config', { method: 'PUT', body: JSON.stringify(data) }),
+  uploadCatalogBannerImage: async (file: File) => {
+    const token = localStorage.getItem('otic_token');
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch(`${API_BASE}/catalog/assets/banner`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: fd,
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json?.message || 'Error al subir imagen de banner');
+    return json;
+  },
+  listCatalogIcons: () => apiFetch('/catalog/assets/icons'),
+  uploadCatalogIcon: async (file: File) => {
+    const token = localStorage.getItem('otic_token');
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch(`${API_BASE}/catalog/assets/icons`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: fd,
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json?.message || 'Error al subir icono');
+    return json;
+  },
+  deleteCatalogIcon: (fileName: string) =>
+    apiFetch(`/catalog/assets/icons/${encodeURIComponent(fileName)}`, { method: 'DELETE' }),
 
   // Users & Technicians CRUD
   getTechnicians: (params?: { modulo?: string }) => {
@@ -382,5 +423,244 @@ export const api = {
     apiFetch(`/dependencias/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteDependencia: (id: number) =>
     apiFetch(`/dependencias/${id}`, { method: 'DELETE' }),
+
+  // Generador Inteligente de Especificaciones Técnicas (EE.TT. - Anexo N° 02 UNALM & Perú Compras)
+  getEettConfig: () =>
+    apiFetch('/eett/config'),
+  updateEettConfig: (data: {
+    moduloActivo?: boolean;
+    permisoSolicitante?: boolean;
+    permisoValidadorOtic?: boolean;
+    cacheTtlMeses?: number;
+    geminiModelo?: string;
+    cronAutoRefresh?: boolean;
+    cronHora?: string;
+    jefaturaFirmante?: string;
+    jefaturaCargo?: string;
+    unidadOperativaDefecto?: string;
+    poiPeiDefecto?: string;
+  }) =>
+    apiFetch('/eett/config', { method: 'PUT', body: JSON.stringify(data) }),
+  getEettAccessControl: () =>
+    apiFetch('/eett/access-control'),
+  updateEettRolesAccess: (rolesPermisos: Record<string, 'NONE' | 'GENERATE' | 'VALIDATE'>) =>
+    apiFetch('/eett/access-control/roles', { method: 'PUT', body: JSON.stringify({ rolesPermisos }) }),
+  searchEettAccessUsers: (q: string) =>
+    apiFetch(`/eett/access-control/users/search?q=${encodeURIComponent(q)}`),
+  upsertEettUserAccess: (data: { usuarioId: number; nivel: 'NONE' | 'GENERATE' | 'VALIDATE'; nota?: string }) =>
+    apiFetch('/eett/access-control/users', { method: 'POST', body: JSON.stringify(data) }),
+  deleteEettUserAccess: (usuarioId: number) =>
+    apiFetch(`/eett/access-control/users/${usuarioId}`, { method: 'DELETE' }),
+  testEettGeminiConnection: () =>
+    apiFetch('/eett/test-connection', { method: 'POST' }),
+  getEettPlantillas: (all = false) =>
+    apiFetch(`/eett/plantillas${all ? '?all=1' : ''}`),
+  createEettPlantilla: (data: any) =>
+    apiFetch('/eett/plantillas', { method: 'POST', body: JSON.stringify(data) }),
+  updateEettPlantilla: (id: number, data: any) =>
+    apiFetch(`/eett/plantillas/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteEettPlantilla: (id: number) =>
+    apiFetch(`/eett/plantillas/${id}`, { method: 'DELETE' }),
+  generateEettDraft: (data: {
+    query: string;
+    cantidad?: number;
+    dependencia?: string;
+    finalidadPublica?: string;
+    modalidadCompra?: 'CONTRATO_MENOR' | 'PERU_COMPRAS' | 'MIXTO';
+    plantillaId?: number | null;
+    forzarRenovacion?: boolean;
+  }) =>
+    apiFetch('/eett/generate', { method: 'POST', body: JSON.stringify(data) }),
+  getEettCache: () =>
+    apiFetch('/eett/cache'),
+  createEettCacheItem: (data: any) =>
+    apiFetch('/eett/cache', { method: 'POST', body: JSON.stringify(data) }),
+  updateEettCacheItem: (id: number, data: any) =>
+    apiFetch(`/eett/cache/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  refreshEettCacheItem: (id: number) =>
+    apiFetch(`/eett/cache/${id}/refresh`, { method: 'POST' }),
+  runEettAutoRefreshNow: () =>
+    apiFetch('/eett/cache/run-auto-refresh', { method: 'POST' }),
+  deleteEettCacheItem: (id: number) =>
+    apiFetch(`/eett/cache/${id}`, { method: 'DELETE' }),
+  purgeExpiredEettCache: () =>
+    apiFetch('/eett/cache/expired', { method: 'DELETE' }),
+  getEettSolicitudes: (params?: { estado?: string; search?: string }) => {
+    const cleanParams: Record<string, string> = {};
+    if (params?.estado && params.estado !== 'ALL') cleanParams.estado = params.estado;
+    if (params?.search && params.search.trim() !== '') cleanParams.search = params.search.trim();
+    const query = new URLSearchParams(cleanParams).toString();
+    return apiFetch(`/eett/solicitudes${query ? `?${query}` : ''}`);
+  },
+  createEettSolicitud: (data: any) =>
+    apiFetch('/eett/solicitudes', { method: 'POST', body: JSON.stringify(data) }),
+  updateEettSolicitud: (id: number, data: any) =>
+    apiFetch(`/eett/solicitudes/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteEettSolicitud: (id: number) =>
+    apiFetch(`/eett/solicitudes/${id}`, { method: 'DELETE' }),
+  uploadEettSignedPdf: (id: number, formData: FormData) =>
+    apiFetch(`/eett/solicitudes/${id}/digital-sign`, { method: 'POST', body: formData }),
+  signEettFromBrowser: (id: number, data: {
+    mode: 'LOCAL_AGENT' | 'X509_PFX' | 'INSTITUTIONAL_VB';
+    certificatePem?: string;
+    signatureBase64?: string;
+    canonicalPayload?: string;
+    firmanteNombre?: string;
+    firmanteCargo?: string;
+    observacionFirma?: string;
+    firmaEstado?: 'VB_TECNICO_FIRMADO' | 'FIRMADO_COMPLETO';
+    aprobarValidadoOtic?: boolean;
+  }) =>
+    apiFetch(`/eett/solicitudes/${id}/browser-sign`, { method: 'POST', body: JSON.stringify(data) }),
+  verifyEettPublicQr: (code: string) =>
+    apiFetch(`/eett/verify-public/${encodeURIComponent(code)}`),
+  downloadEettSignedPdf: async (id: number, filename?: string) => {
+    const token = localStorage.getItem('otic_token');
+    const response = await fetch(`${API_BASE}/eett/solicitudes/${id}/signed-pdf`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!response.ok) {
+      throw new Error('No se pudo descargar el PDF firmado');
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename || `EE_TT_${id}_FIRMADO.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+  fetchEettOfficialPdfBlob: async (doc: any): Promise<Blob> => {
+    const token = localStorage.getItem('otic_token');
+    const isSaved = Boolean(doc?.id && doc?.codigo_correlativo && doc.codigo_correlativo !== 'BORRADOR-ANEXO02');
+    const response = isSaved
+      ? await fetch(`${API_BASE}/eett/solicitudes/${doc.id}/official-pdf`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        })
+      : await fetch(`${API_BASE}/eett/official-pdf-preview`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify(doc),
+        });
+    if (!response.ok) {
+      throw new Error('No se pudo generar el PDF Oficial Anexo N° 02');
+    }
+    return response.blob();
+  },
+  downloadAttendedReportPdf: async (filters: {
+    search?: string;
+    filterRating?: string;
+    categoriaId?: number;
+    tecnicoId?: number;
+    dateFrom?: string;
+    dateTo?: string;
+    modulo?: string;
+  }) => {
+    const token = localStorage.getItem('otic_token');
+    const response = await fetch(`${API_BASE}/tickets/attended-report/pdf`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(filters),
+    });
+    if (!response.ok) {
+      throw new Error('No se pudo descargar el reporte PDF de requerimientos atendidos (verifique que el servidor backend haya sido reiniciado)');
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `reporte_atendidos_UNALM_${new Date().toISOString().slice(0, 10)}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+  downloadAttendedReportExcel: async (filters: {
+    search?: string;
+    filterRating?: string;
+    categoriaId?: number;
+    tecnicoId?: number;
+    dateFrom?: string;
+    dateTo?: string;
+    modulo?: string;
+  }) => {
+    const token = localStorage.getItem('otic_token');
+    const response = await fetch(`${API_BASE}/tickets/attended-report/excel`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(filters),
+    });
+    if (!response.ok) {
+      throw new Error('No se pudo descargar el Excel de requerimientos atendidos');
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `reporte_atendidos_UNALM_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
+  getPublicCsatInfo: (token: string) =>
+    apiFetch(`/tickets/public-csat/${encodeURIComponent(token)}`),
+  submitPublicCsat: (data: { token: string; score?: number; comentario?: string }) =>
+    apiFetch('/tickets/public-csat', { method: 'POST', body: JSON.stringify(data) }),
+
+  // Explorador FileServer (Exclusivo Admin General)
+  getFileServerList: (path = '') =>
+    apiFetch(`/admin/fileserver/list?path=${encodeURIComponent(path)}`),
+  createFileServerFolder: (parentPath: string, name: string) =>
+    apiFetch('/admin/fileserver/folder', { method: 'POST', body: JSON.stringify({ parentPath, name }) }),
+  uploadFileServerFiles: (path: string, files: FileList | File[]) => {
+    const fd = new FormData();
+    fd.append('path', path);
+    Array.from(files).forEach((f) => fd.append('files', f));
+    return apiFetch(`/admin/fileserver/upload?path=${encodeURIComponent(path)}`, { method: 'POST', body: fd });
+  },
+  renameFileServerItem: (path: string, newName: string) =>
+    apiFetch('/admin/fileserver/rename', { method: 'PUT', body: JSON.stringify({ path, newName }) }),
+  deleteFileServerItem: (path: string) =>
+    apiFetch('/admin/fileserver/item', { method: 'DELETE', body: JSON.stringify({ path }) }),
+  fetchFileServerBlob: async (path: string, inline = false): Promise<Blob> => {
+    const token = localStorage.getItem('otic_token');
+    const res = await fetch(
+      `${API_BASE}/admin/fileserver/download?path=${encodeURIComponent(path)}${inline ? '&inline=1' : ''}`,
+      { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+    );
+    if (!res.ok) throw new Error('No se pudo obtener el archivo del FileServer');
+    return res.blob();
+  },
+
+  // Seguridad Login & Alertas de Acceso Anómalo (Exclusivo Admin General)
+  getSecurityAlerts: () => apiFetch('/admin/security-alerts'),
+  getSecurityIncidentTrace: (params: { clave?: string; email?: string; ip?: string }) => {
+    const qs = new URLSearchParams();
+    if (params.clave) qs.set('clave', params.clave);
+    if (params.email) qs.set('email', params.email);
+    if (params.ip) qs.set('ip', params.ip);
+    return apiFetch(`/admin/security-alerts/trace?${qs.toString()}`);
+  },
+  unlockSecurityKey: (clave: string) =>
+    apiFetch('/admin/security-alerts/unlock', { method: 'POST', body: JSON.stringify({ clave }) }),
+
+  // Usuarios en Línea & Análisis Detallado de Auditoría
+  getOnlineUsers: (minutes = 10) => apiFetch(`/admin/online-users?minutes=${minutes}`),
+  getAuditLogTrace: (id: number) => apiFetch(`/admin/audit-logs/${id}/trace`),
+  logout: () => apiFetch('/auth/logout', { method: 'POST' }),
+  checkLoginUser: (identifier: string) =>
+    apiFetch(`/auth/check-user?identifier=${encodeURIComponent(identifier)}`),
 };
 

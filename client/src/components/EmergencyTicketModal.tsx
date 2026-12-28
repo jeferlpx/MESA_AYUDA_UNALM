@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Modal } from './Modal';
 import { FileUploader } from './FileUploader';
+import { MultiInventoryInput } from './MultiInventoryInput';
+import { parseInventoryCodes } from '../utils/inventoryCodes';
 import { api } from '../services/api';
 import { ServiceCategory, Technician, User, TicketUrgency, TicketImpact } from '../types';
 import {
@@ -211,7 +213,8 @@ export const EmergencyTicketModal: React.FC<EmergencyTicketModalProps> = ({
 
       if (esEquipo && numeroInventario.trim()) {
         formData.append('esEquipo', 'true');
-        formData.append('numeroInventario', numeroInventario.trim());
+        const parsed = parseInventoryCodes(numeroInventario);
+        formData.append('numeroInventario', parsed.length > 0 ? parsed.join(', ') : numeroInventario.trim());
       }
 
       if (files.length > 0) {
@@ -557,12 +560,10 @@ export const EmergencyTicketModal: React.FC<EmergencyTicketModalProps> = ({
               </label>
 
               {esEquipo && (
-                <input
-                  type="text"
+                <MultiInventoryInput
                   value={numeroInventario}
-                  onChange={(e) => setNumeroInventario(e.target.value)}
-                  placeholder="Ingrese Código Patrimonial / N° de Inventario"
-                  className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-red-500 text-slate-900 dark:text-white font-mono font-bold animate-in fade-in"
+                  onChange={setNumeroInventario}
+                  accentColor="red"
                 />
               )}
             </div>

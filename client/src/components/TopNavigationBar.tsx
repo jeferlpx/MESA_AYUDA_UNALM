@@ -71,6 +71,8 @@ export const TopNavigationBar: React.FC<TopNavigationBarProps> = ({
         return 'Solicitudes Directorio Activo';
       case 'admin-dependencias':
         return 'Facultades y Dependencias';
+      case 'eett-generator':
+        return 'Generador EE.TT. (IA)';
       default:
         return 'Mesa de Ayuda';
     }
@@ -89,7 +91,7 @@ export const TopNavigationBar: React.FC<TopNavigationBarProps> = ({
       aria-label="Barra de Navegación Contextual"
       className="relative shrink-0 w-full max-w-full bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 z-20 shadow-2xs print:hidden transition-colors duration-200 overflow-hidden"
     >
-      <div className="w-full max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 py-2 sm:py-2.5">
+      <div className="w-full max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 py-1.5 sm:py-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 w-full min-w-0">
           {/* Left section: Back button & Breadcrumb Trail */}
           <div className="flex items-center space-x-2 sm:space-x-3 overflow-x-auto py-0.5 no-scrollbar min-w-0 max-w-full">

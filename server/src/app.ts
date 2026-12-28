@@ -1,3 +1,6 @@
+// Fijar zona horaria institucional Perú (-05:00) antes de inicializar módulos de fechas/cron
+process.env.TZ = process.env.TZ || 'America/Lima';
+
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -15,6 +18,8 @@ import adminRoutes from './routes/admin.routes';
 import inspectionRoutes from './routes/inspection.routes';
 import materialRoutes from './routes/material.routes';
 import dependenciaRoutes from './routes/dependencia.routes';
+import eettRoutes from './routes/eett.routes';
+import { EettSchedulerService } from './services/eett-scheduler.service';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -29,8 +34,9 @@ app.use(helmet({
       styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
       fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
       imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
-      connectSrc: ["'self'"],
-      objectSrc: ["'none'"],
+      connectSrc: ["'self'", 'http://127.0.0.1:48596', 'http://localhost:48596'],
+      frameSrc: ["'self'", 'blob:'],
+      objectSrc: ["'self'", 'blob:'],
       baseUri: ["'self'"],
       formAction: ["'self'"],
       frameAncestors: ["'self'"],
@@ -76,6 +82,22 @@ app.use('/uploads', safeUploadStaticGuard, express.static(env.UPLOAD_DIR, static
 app.use('/app/uploads', safeUploadStaticGuard, express.static(env.UPLOAD_DIR, staticUploadOptions));
 app.use('/pruebas1/david/mesa_ayuda/uploads', safeUploadStaticGuard, express.static(env.UPLOAD_DIR, staticUploadOptions));
 
+// Carpeta separada para iconos SVG y banners del Catálogo (solo subidos por Admin/Supervisor)
+const catalogAssetsGuard = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const reqPath = req.path.toLowerCase();
+  if (!/\.(svg|png|jpg|jpeg|webp)$/i.test(reqPath)) {
+    return res.status(403).json({ success: false, message: 'Formato no permitido en catalog-assets.' });
+  }
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'");
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  next();
+};
+const catalogAssetsDir = path.join(env.UPLOAD_DIR, 'catalog-assets');
+app.use('/api/catalog-assets', catalogAssetsGuard, express.static(catalogAssetsDir, staticUploadOptions));
+app.use('/catalog-assets', catalogAssetsGuard, express.static(catalogAssetsDir, staticUploadOptions));
+app.use('/pruebas1/david/mesa_ayuda/api/catalog-assets', catalogAssetsGuard, express.static(catalogAssetsDir, staticUploadOptions));
+
 // Servir estáticamente manuales y video tutoriales
 const manualDir = path.join(__dirname, '../../manual');
 app.use('/manual', express.static(manualDir, { dotfiles: 'deny' }));
@@ -101,6 +123,7 @@ const mountRoutes = (prefix: string) => {
   app.use(`${prefix}/inspections`, inspectionRoutes);
   app.use(`${prefix}/materials`, materialRoutes);
   app.use(`${prefix}/dependencias`, dependenciaRoutes);
+  app.use(`${prefix}/eett`, eettRoutes);
 };
 
 mountRoutes(env.API_PREFIX); // /api
@@ -126,6 +149,7 @@ app.listen(PORT, async () => {
   console.log(`=============================================================`);
 
   await checkDatabaseConnection();
+  EettSchedulerService.start();
 });
 
 export default app;

@@ -96,6 +96,36 @@ export function validatePeruvianPhone(input: string | undefined | null, isRequir
     };
   }
 
+  // Detectar secuencias ascendentes/descendentes de 6+ dígitos (ej. 912345600, 987654300)
+  for (let i = 0; i <= digits.length - 6; i++) {
+    let asc = true;
+    let desc = true;
+    for (let j = 1; j < 6; j++) {
+      const prev = Number(digits[i + j - 1]);
+      const curr = Number(digits[i + j]);
+      if (curr !== prev + 1) asc = false;
+      if (curr !== prev - 1) desc = false;
+    }
+    if (asc || desc) {
+      return {
+        isValid: false,
+        cleanNumber: digits,
+        formattedNumber: formatPhoneDigits(digits),
+        error: 'El número de celular contiene una secuencia numérica consecutiva no válida.',
+      };
+    }
+  }
+
+  // Detectar patrón alternado repetitivo (ej. 919191919, 929292929)
+  if (/^(\d\d)\1{3,}\d?$/.test(digits)) {
+    return {
+      isValid: false,
+      cleanNumber: digits,
+      formattedNumber: formatPhoneDigits(digits),
+      error: 'El número de celular ingresado no es auténtico (patrón repetitivo detectado).',
+    };
+  }
+
   return {
     isValid: true,
     cleanNumber: digits,

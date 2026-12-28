@@ -35,23 +35,40 @@ export const Drawer: React.FC<DrawerProps> = ({
 
   const drawerContent = (
     <div
-      className="fixed inset-0 z-[9999] overflow-hidden bg-slate-900/60 backdrop-blur-md flex justify-end animate-in fade-in duration-200"
+      className="fixed inset-0 z-[9999] overflow-hidden bg-slate-950/55 dark:bg-slate-950/75 backdrop-blur-md flex justify-end animate-modal-backdrop"
       style={{ margin: 0, top: 0, left: 0, right: 0, bottom: 0, width: '100vw', height: '100vh' }}
+      onClick={onClose}
     >
-      <div className="w-full max-w-2xl bg-white dark:bg-slate-900 h-full shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col animate-in slide-in-from-right duration-300">
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">{title}</h2>
-            {subtitle && <p className="text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>}
+      <div
+        className="w-full max-w-2xl bg-slate-50/95 dark:bg-slate-950 h-full shadow-2xl border-l border-slate-200/80 dark:border-slate-800 flex flex-col animate-drawer-panel overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Franja superior institucional */}
+        <div className="h-1.5 w-full bg-gradient-to-r from-unalm-600 via-emerald-500 to-teal-500 shrink-0" />
+
+        {/* Header moderno */}
+        <div className="px-6 py-4 border-b border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-start justify-between gap-4 shrink-0">
+          <div className="min-w-0">
+            <h2 className="text-lg font-black text-slate-900 dark:text-white tracking-tight truncate">
+              {title}
+            </h2>
+            {subtitle && (
+              <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+                {subtitle}
+              </p>
+            )}
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+            aria-label="Cerrar panel"
+            className="p-2 rounded-xl border border-slate-200/80 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 transition-all duration-150 cursor-pointer shrink-0 active:scale-95"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">{children}</div>
+
+        <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">{children}</div>
       </div>
     </div>
   );

@@ -7,7 +7,7 @@ interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
 export const Skeleton: React.FC<SkeletonProps> = ({ className = '', ...props }) => {
   return (
     <div
-      className={`animate-pulse bg-slate-200/80 rounded-xl ${className}`}
+      className={`animate-pulse bg-slate-200/80 dark:bg-slate-700/60 rounded-xl ${className}`}
       {...props}
     />
   );
@@ -73,18 +73,22 @@ export const TableSkeleton: React.FC<{ rows?: number; columns?: number }> = ({
   return (
     <>
       {Array.from({ length: rows }).map((_, rIdx) => (
-        <tr key={rIdx} className="animate-pulse">
+        <tr
+          key={rIdx}
+          className="animate-pulse bg-white dark:bg-slate-900 border-l-4 border-l-slate-200 dark:border-l-slate-700"
+          style={{ animationDelay: `${rIdx * 45}ms` }}
+        >
           {Array.from({ length: columns }).map((_, cIdx) => (
-            <td key={cIdx} className="py-4 px-4">
+            <td key={cIdx} className="py-4 px-3">
               <Skeleton
-                className={`h-4 rounded-md ${
+                className={`h-4 rounded-lg ${
                   cIdx === 0
-                    ? 'w-24'
+                    ? 'w-24 h-6'
                     : cIdx === 1
-                    ? 'w-48'
+                    ? 'w-44 h-4'
                     : cIdx === 2
-                    ? 'w-32'
-                    : 'w-20'
+                    ? 'w-full max-w-[200px] h-7'
+                    : 'w-20 h-5'
                 }`}
               />
             </td>

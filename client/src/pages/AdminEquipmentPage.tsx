@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { api } from '../services/api';
 import { StatusBadge } from '../components/Badge';
 import { EquipmentHistoryModal } from '../components/EquipmentHistoryModal';
 import { EquipmentLookupModal } from '../components/EquipmentLookupModal';
+import { PaginationControls } from '../components/PaginationControls';
 import {
   Laptop,
   Search,
@@ -49,6 +50,8 @@ export const AdminEquipmentPage: React.FC<AdminEquipmentPageProps> = ({ onSelect
   const [search, setSearch] = useState<string>('');
   const [selectedModulo, setSelectedModulo] = useState<string>('ALL');
   const [selectedEstado, setSelectedEstado] = useState<string>('ALL');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const itemsPerPage = 10;
 
   // Modales
   const [selectedInventoryForHistory, setSelectedInventoryForHistory] = useState<string | null>(null);
@@ -76,11 +79,19 @@ export const AdminEquipmentPage: React.FC<AdminEquipmentPageProps> = ({ onSelect
   };
 
   useEffect(() => {
+    setCurrentPage(1);
     const timer = setTimeout(() => {
       fetchSummary();
     }, 250);
     return () => clearTimeout(timer);
   }, [search, selectedModulo, selectedEstado]);
+
+  const paginatedItems = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(items.length / itemsPerPage));
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * itemsPerPage;
+    return items.slice(start, start + itemsPerPage);
+  }, [items, currentPage]);
 
   // Cálculos para KPIs superiores
   const totalBienes = items.length;
@@ -89,7 +100,7 @@ export const AdminEquipmentPage: React.FC<AdminEquipmentPageProps> = ({ onSelect
   const bienesConcluidos = items.filter((i) => Number(i.tickets_activos) === 0).length;
 
   return (
-    <div className="space-y-6 pb-12 w-full max-w-7xl mx-auto min-w-0 overflow-hidden">
+    <div className="space-y-6 pb-12 w-full max-w-[1680px] mx-auto px-2 sm:px-4 min-w-0 overflow-hidden">
       {/* Encabezado Principal */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xs transition-colors duration-200">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -272,112 +283,112 @@ export const AdminEquipmentPage: React.FC<AdminEquipmentPageProps> = ({ onSelect
           </div>
         ) : (
           <>
-            {/* Tabla en Desktop */}
-            <div className="hidden lg:block overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+            {/* Tabla en Desktop — Ajustada para visualizarse completa sin scroll horizontal */}
+            <div className="hidden lg:block w-full">
+              <table className="w-full table-fixed text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-slate-100/80 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800">
-                    <th className="py-3.5 px-4">CÓDIGO PATRIMONIAL / INVENTARIO</th>
-                    <th className="py-3.5 px-3">MÓDULO</th>
-                    <th className="py-3.5 px-4">ÚLTIMO REQUERIMIENTO / ATENCIÓN</th>
-                    <th className="py-3.5 px-4">DEPENDENCIA & SOLICITANTE</th>
-                    <th className="py-3.5 px-3">ESPECIALISTA ASIGNADO</th>
-                    <th className="py-3.5 px-3 text-center">HISTORIAL</th>
-                    <th className="py-3.5 px-3 text-center">ESTADO</th>
-                    <th className="py-3.5 px-4 text-right">ACCIONES</th>
+                  <tr className="bg-slate-100/80 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 font-bold border-b border-slate-200 dark:border-slate-800 text-[11px]">
+                    <th className="py-3 px-2.5 w-[15%]">CÓDIGO PATRIMONIAL</th>
+                    <th className="py-3 px-2 w-[7%]">MÓDULO</th>
+                    <th className="py-3 px-2.5 w-[17%]">ÚLTIMA ATENCIÓN</th>
+                    <th className="py-3 px-2.5 w-[16%]">DEPENDENCIA & SOLICITANTE</th>
+                    <th className="py-3 px-2 w-[12%]">ESPECIALISTA</th>
+                    <th className="py-3 px-2 w-[8%] text-center">HISTORIAL</th>
+                    <th className="py-3 px-2 w-[9%] text-center">ESTADO</th>
+                    <th className="py-3 px-2.5 w-[16%] text-right">ACCIONES</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
-                  {items.map((item) => (
+                  {paginatedItems.map((item) => (
                     <tr
                       key={item.numero_inventario}
                       className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors group"
                     >
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center space-x-2.5">
-                          <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0 border border-blue-200 dark:border-blue-800">
-                            <Laptop className="w-4 h-4" />
+                      <td className="py-3 px-2.5 min-w-0">
+                        <div className="flex items-center space-x-2 min-w-0">
+                          <div className="w-7 h-7 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0 border border-blue-200 dark:border-blue-800">
+                            <Laptop className="w-3.5 h-3.5" />
                           </div>
-                          <div>
-                            <span className="font-mono font-black text-slate-900 dark:text-white block text-xs tracking-tight">
+                          <div className="min-w-0 flex-1">
+                            <span className="font-mono font-black text-slate-900 dark:text-white block text-[11px] tracking-tight truncate" title={item.numero_inventario}>
                               {item.numero_inventario}
                             </span>
-                            <span className="text-[10px] text-slate-400 font-medium truncate block max-w-[150px]">
+                            <span className="text-[10px] text-slate-400 font-medium truncate block" title={item.ultima_categoria || 'Bien Institucional'}>
                               {item.ultima_categoria || 'Bien Institucional'}
                             </span>
                           </div>
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-3">
+                      <td className="py-3 px-2">
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider ${
+                          className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider ${
                             item.ultimo_modulo === 'OTIC'
                               ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                               : 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                           }`}
                         >
-                          {item.ultimo_modulo === 'OTIC' ? 'OTIC' : 'SERV. GEN.'}
+                          {item.ultimo_modulo === 'OTIC' ? 'OTIC' : 'SG'}
                         </span>
                       </td>
 
-                      <td className="py-3.5 px-4">
-                        <div>
-                          <div className="flex items-center space-x-2">
-                            <span className="font-mono font-bold text-slate-900 dark:text-slate-100 text-xs">
+                      <td className="py-3 px-2.5 min-w-0">
+                        <div className="min-w-0">
+                          <div className="flex items-center space-x-1.5 flex-wrap">
+                            <span className="font-mono font-bold text-slate-900 dark:text-slate-100 text-[11px]">
                               {item.ultimo_ticket_codigo}
                             </span>
-                            <span className="text-[10px] text-slate-400 flex items-center space-x-1">
+                            <span className="text-[10px] text-slate-400 flex items-center space-x-0.5">
                               <Calendar className="w-3 h-3" />
-                              <span>{new Date(item.ultima_atencion).toLocaleDateString()}</span>
+                              <span>{new Date(item.ultima_atencion).toLocaleDateString('es-PE', { timeZone: 'America/Lima' })}</span>
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[220px] font-medium mt-0.5" title={item.ultimo_ticket_titulo}>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate font-medium mt-0.5" title={item.ultimo_ticket_titulo}>
                             {item.ultimo_ticket_titulo}
                           </p>
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-4">
-                        <div>
-                          <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 block truncate max-w-[200px]" title={item.ultima_dependencia}>
+                      <td className="py-3 px-2.5 min-w-0">
+                        <div className="min-w-0">
+                          <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 block truncate" title={item.ultima_dependencia}>
                             {item.ultima_dependencia || 'Comunidad UNALM'}
                           </span>
-                          <span className="text-[10px] text-slate-400 font-medium truncate block max-w-[200px]">
+                          <span className="text-[10px] text-slate-400 font-medium truncate block" title={item.ultimo_solicitante}>
                             {item.ultimo_solicitante}
                           </span>
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-3">
-                        <div className="flex items-center space-x-1.5 text-xs text-slate-700 dark:text-slate-300">
-                          <Wrench className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="truncate max-w-[150px] font-medium">
+                      <td className="py-3 px-2 min-w-0">
+                        <div className="flex items-center space-x-1 text-[11px] text-slate-700 dark:text-slate-300 min-w-0">
+                          <Wrench className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span className="truncate font-medium" title={item.ultimo_tecnico || 'Sin asignar'}>
                             {item.ultimo_tecnico || 'Sin asignar'}
                           </span>
                         </div>
                       </td>
 
-                      <td className="py-3.5 px-3 text-center">
-                        <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-xs font-extrabold bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                          <FileText className="w-3 h-3" />
-                          <span>{item.total_tickets} {Number(item.total_tickets) === 1 ? 'atención' : 'atenciones'}</span>
+                      <td className="py-3 px-2 text-center">
+                        <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                          <FileText className="w-3 h-3 shrink-0" />
+                          <span>{item.total_tickets}</span>
                         </span>
                       </td>
 
-                      <td className="py-3.5 px-3 text-center">
+                      <td className="py-3 px-2 text-center">
                         <StatusBadge status={item.ultimo_ticket_estado as any} />
                       </td>
 
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end space-x-1.5">
+                      <td className="py-3 px-2.5 text-right">
+                        <div className="flex items-center justify-end space-x-1 flex-wrap gap-y-1">
                           <button
                             type="button"
                             onClick={() => setSelectedInventoryForHistory(item.numero_inventario)}
-                            className="px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 dark:bg-blue-950 dark:hover:bg-blue-900 text-blue-700 dark:text-blue-300 text-xs font-bold border border-blue-200 dark:border-blue-800 transition-colors flex items-center space-x-1 cursor-pointer"
+                            className="px-2 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 dark:bg-blue-950 dark:hover:bg-blue-900 text-blue-700 dark:text-blue-300 text-[11px] font-bold border border-blue-200 dark:border-blue-800 transition-colors inline-flex items-center space-x-1 cursor-pointer whitespace-nowrap"
                             title="Ver Hoja de Vida e Historial Completo del Bien"
                           >
-                            <FileText className="w-3.5 h-3.5" />
+                            <FileText className="w-3 h-3 shrink-0" />
                             <span>Hoja de Vida</span>
                           </button>
 
@@ -385,11 +396,11 @@ export const AdminEquipmentPage: React.FC<AdminEquipmentPageProps> = ({ onSelect
                             <button
                               type="button"
                               onClick={() => onSelectTicketDetail(item.ultimo_ticket_id, item.ultimo_ticket_codigo, item.ultimo_ticket_estado)}
-                              className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
+                              className="px-2 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer whitespace-nowrap inline-flex items-center"
                               title="Ver detalle del último ticket de este equipo"
                             >
                               <span>Ticket</span>
-                              <ChevronRight className="w-3.5 h-3.5 inline ml-0.5" />
+                              <ChevronRight className="w-3 h-3 ml-0.5" />
                             </button>
                           )}
                         </div>
@@ -402,7 +413,7 @@ export const AdminEquipmentPage: React.FC<AdminEquipmentPageProps> = ({ onSelect
 
             {/* Vista en Tarjetas para Móviles */}
             <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800/80">
-              {items.map((item) => (
+              {paginatedItems.map((item) => (
                 <div key={item.numero_inventario} className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center space-x-2.5">
@@ -467,6 +478,14 @@ export const AdminEquipmentPage: React.FC<AdminEquipmentPageProps> = ({ onSelect
                 </div>
               ))}
             </div>
+
+            <PaginationControls
+              currentPage={currentPage}
+              totalItems={items.length}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setCurrentPage}
+              itemLabel="bienes institucionales"
+            />
           </>
         )}
       </div>

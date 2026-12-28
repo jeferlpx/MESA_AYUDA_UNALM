@@ -31,6 +31,7 @@ function parseUserRow(row: any): UserDB {
     ...row,
     roles,
     roles_ids,
+    puede_derivar_area: Boolean(row.puede_derivar_area),
     promedio_calificacion: row.promedio_calificacion !== undefined && row.promedio_calificacion !== null ? Number(row.promedio_calificacion) : 5.0,
     total_calificaciones: Number(row.total_calificaciones || 0),
     total_resueltos: Number(row.total_resueltos || 0),
@@ -68,10 +69,10 @@ export class UserModel {
                WHERE ur.usuario_id = u.id) as roles_ids_str
        FROM usuarios u
        INNER JOIN roles r ON u.rol_id = r.id
-       WHERE (u.email IN (?) OR LOWER(TRIM(CONCAT(u.nombres, ' ', u.apellidos))) = ? OR LOWER(TRIM(u.nombres)) = ?) 
+       WHERE (u.email IN (?) OR LOWER(COALESCE(u.ad_username, '')) IN (?) OR LOWER(TRIM(CONCAT(u.nombres, ' ', u.apellidos))) = ? OR LOWER(TRIM(u.nombres)) = ?) 
          AND u.estado != 'BLOQUEADO'
        ORDER BY u.id ASC LIMIT 1`,
-      [candidateEmails, cleanEmail, cleanEmail]
+      [candidateEmails, candidateEmails, cleanEmail, cleanEmail]
     );
 
     if (rows.length === 0) return null;
@@ -113,8 +114,9 @@ export class UserModel {
 
     const emailList = Array.from(candidateEmails);
 
-    // 1. Coincidencia directa por email o usuario
+    // 1. Coincidencia directa por email o ad_username (permite que Admin corrija email sin perder vínculo AD)
     if (emailList.length > 0) {
+      const adSam = (ldapUser.username || ldapUser.sAMAccountName || '').toLowerCase().trim();
       const [rowsEmail] = await dbPool.query<RowDataPacket[]>(
         `SELECT u.*, r.codigo as rol_codigo, r.nombre as rol_nombre,
                 (SELECT GROUP_CONCAT(r2.codigo SEPARATOR ',') 
@@ -126,9 +128,9 @@ export class UserModel {
                  WHERE ur.usuario_id = u.id) as roles_ids_str
          FROM usuarios u
          INNER JOIN roles r ON u.rol_id = r.id
-         WHERE u.email IN (?) AND u.estado != 'BLOQUEADO'
-         ORDER BY (u.email = ?) DESC, u.id ASC LIMIT 1`,
-        [emailList, ldapUser.email ? ldapUser.email.toLowerCase().trim() : '']
+         WHERE (u.email IN (?) OR LOWER(COALESCE(u.ad_username, '')) IN (?)) AND u.estado != 'BLOQUEADO'
+         ORDER BY (LOWER(COALESCE(u.ad_username, '')) = ?) DESC, (u.email = ?) DESC, u.id ASC LIMIT 1`,
+        [emailList, emailList, adSam, ldapUser.email ? ldapUser.email.toLowerCase().trim() : '']
       );
 
       if (rowsEmail.length > 0) {
@@ -172,7 +174,7 @@ export class UserModel {
   static async findById(id: number): Promise<UserDB | null> {
     const [rows] = await dbPool.query<RowDataPacket[]>(
       `SELECT u.id, u.nombres, u.apellidos, u.email, u.rol_id, u.cargo, u.debe_cambiar_password, u.correo_pendiente,
-              u.facultad_dependencia, u.ubicacion_referencia, u.telefono, u.anexo, u.foto_perfil, u.tema_preferido, u.estado, u.ultimo_acceso, u.creado_en,
+              u.facultad_dependencia, u.ubicacion_referencia, u.telefono, u.anexo, u.foto_perfil, u.tema_preferido, u.estado, u.puede_derivar_area, u.ultimo_acceso, u.creado_en,
               r.codigo as rol_codigo, r.nombre as rol_nombre,
               (SELECT GROUP_CONCAT(r2.codigo SEPARATOR ',') 
                FROM usuario_roles ur 
@@ -278,10 +280,11 @@ export class UserModel {
     telefono?: string;
     anexo?: string;
     fotoPerfil?: string;
+    puedeDerivarArea?: boolean;
   }): Promise<number> {
     const [result] = await dbPool.query<ResultSetHeader>(
-      `INSERT INTO usuarios (nombres, apellidos, email, password_hash, rol_id, facultad_dependencia, cargo, telefono, anexo, foto_perfil)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO usuarios (nombres, apellidos, email, password_hash, rol_id, facultad_dependencia, cargo, telefono, anexo, foto_perfil, puede_derivar_area)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         data.nombres,
         data.apellidos,
@@ -293,6 +296,7 @@ export class UserModel {
         data.telefono || null,
         data.anexo || null,
         data.fotoPerfil || null,
+        data.puedeDerivarArea ? 1 : 0,
       ]
     );
     const userId = result.insertId;
@@ -324,7 +328,7 @@ export class UserModel {
   }): Promise<UserDB[]> {
     let sql = `
       SELECT u.id, u.nombres, u.apellidos, u.email, u.rol_id, u.cargo, u.debe_cambiar_password, u.correo_pendiente,
-             u.facultad_dependencia, u.telefono, u.anexo, u.foto_perfil, u.estado, u.ultimo_acceso, u.creado_en,
+             u.facultad_dependencia, u.telefono, u.anexo, u.foto_perfil, u.estado, u.puede_derivar_area, u.ultimo_acceso, u.creado_en,
              r.codigo as rol_codigo, r.nombre as rol_nombre,
              (SELECT GROUP_CONCAT(r2.codigo SEPARATOR ',') 
               FROM usuario_roles ur 
@@ -414,24 +418,31 @@ export class UserModel {
     anexo?: string;
     fotoPerfil?: string | null;
     estado: 'ACTIVO' | 'INACTIVO' | 'BLOQUEADO';
+    puedeDerivarArea?: boolean;
+    preserveAdUsername?: string | null;
   }): Promise<void> {
     const isNewEmailValid = data.email && !data.email.toLowerCase().startsWith('sin_correo_') && data.email.toLowerCase().endsWith('@lamolina.edu.pe');
     await dbPool.query(
       `UPDATE usuarios 
-       SET nombres = ?, apellidos = ?, email = ?, rol_id = ?, facultad_dependencia = ?, cargo = ?, telefono = ?, anexo = ?, foto_perfil = ?, estado = ?
+       SET nombres = ?, apellidos = ?, email = ?, rol_id = ?, facultad_dependencia = ?, cargo = ?, telefono = ?, anexo = ?, foto_perfil = ?, estado = ?,
+           editado_manual_admin = 1,
+           ad_username = COALESCE(ad_username, ?)
+           ${data.puedeDerivarArea !== undefined ? ', puede_derivar_area = ?' : ''}
            ${isNewEmailValid ? ', correo_pendiente = 0' : ''}
        WHERE id = ?`,
       [
-        data.nombres,
-        data.apellidos,
-        data.email.toLowerCase().trim(),
+        data.nombres.trim().slice(0, 100),
+        data.apellidos.trim().slice(0, 100),
+        data.email.toLowerCase().trim().slice(0, 150),
         data.rolId,
-        data.facultadDependencia,
-        data.cargo || null,
-        data.telefono || null,
-        data.anexo || null,
+        data.facultadDependencia.trim().slice(0, 255),
+        data.cargo ? String(data.cargo).trim().slice(0, 150) : null,
+        data.telefono ? String(data.telefono).trim().slice(0, 30) : null,
+        data.anexo ? String(data.anexo).trim().slice(0, 50) : null,
         data.fotoPerfil !== undefined ? data.fotoPerfil : null,
         data.estado,
+        data.preserveAdUsername || null,
+        ...(data.puedeDerivarArea !== undefined ? [data.puedeDerivarArea ? 1 : 0] : []),
         id,
       ]
     );

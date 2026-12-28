@@ -1,6 +1,7 @@
 import mysql from 'mysql2/promise';
 import { env } from './env';
 import { INITIAL_UNALM_DEPENDENCIAS } from '../data/unalmDependencias';
+import { parseInventoryCodes } from '../utils/inventoryCodes';
 
 export const dbPool = mysql.createPool({
   host: env.DB_HOST,
@@ -17,10 +18,36 @@ export const dbPool = mysql.createPool({
   charset: 'utf8mb4',
 });
 
+// Garantizar que TODA conexión del pool use la misma zona horaria (-05:00) en la sesión MySQL
+// Evita desfases de +5 horas cuando el servidor MySQL/Docker tiene SYSTEM=UTC
+const rawPool = (dbPool as unknown as { pool?: { on?: (event: string, cb: (conn: any) => void) => void } }).pool;
+if (rawPool?.on) {
+  rawPool.on('connection', (conn) => {
+    conn.query("SET time_zone = '-05:00'", (err: Error | null) => {
+      if (err) {
+        console.warn('[MySQL Session TZ Warning] No se pudo fijar time_zone=-05:00 en la sesión:', err.message);
+      }
+    });
+  });
+}
+
 export async function runDatabaseMigrations(): Promise<void> {
   const connection = await dbPool.getConnection();
   try {
     await connection.query("SET NAMES 'utf8mb4'");
+    await connection.query("SET time_zone = '-05:00'");
+
+    // Garantizar índice UNIQUE en tickets.codigo_correlativo si una BD restaurada/test no lo tuviera
+    try {
+      const [idxRows] = await connection.query<any[]>(
+        "SHOW INDEX FROM tickets WHERE Column_name = 'codigo_correlativo' AND Non_unique = 0"
+      );
+      if (Array.isArray(idxRows) && idxRows.length === 0) {
+        await connection.query('ALTER TABLE tickets ADD UNIQUE INDEX uq_tickets_codigo_correlativo (codigo_correlativo)');
+      }
+    } catch (idxErr) {
+      console.warn('[Database Migration Index Warning]:', idxErr);
+    }
     // 1. Asegurar rol MESA_AYUDA en tabla roles
     await connection.query(`
       INSERT INTO roles (id, codigo, nombre, descripcion)
@@ -47,6 +74,480 @@ export async function runDatabaseMigrations(): Promise<void> {
       INSERT IGNORE INTO configuracion_sistema (clave, valor, descripcion)
       VALUES ('asignacion_automatica_inmediata', 'false', 'Derivación automática a técnico por defecto al crear ticket')
     `);
+
+    // Configuración por defecto del módulo EE.TT. (Fase 1: solo Admin General; Solicitante y Validador OTIC desactivados hasta liberación)
+    await connection.query(`
+      INSERT IGNORE INTO configuracion_sistema (clave, valor, descripcion) VALUES
+      ('eett_modulo_activo', 'true', 'Activa o desactiva globalmente el módulo Generador Inteligente de EE.TT.'),
+      ('eett_permiso_solicitante', 'false', 'Permite al rol SOLICITANTE generar borradores de EE.TT. y enviarlos a revisión OTIC'),
+      ('eett_permiso_validador_otic', 'false', 'Permite a técnicos/validadores OTIC revisar, editar, observar y validar EE.TT. (VALIDADO_OTIC)'),
+      ('eett_cache_ttl_meses', '6', 'Vigencia en meses del caché local de especificaciones técnicas antes de renovación IA (ej. 6 o 12)'),
+      ('eett_gemini_modelo', 'auto', 'Modelo Gemini preferido (auto = cascada inteligente con fallback)'),
+      ('eett_cron_auto_refresh', 'true', 'Habilita o deshabilita la tarea programada nocturna de renovación de caché IA'),
+      ('eett_cron_hora', '02:00', 'Hora de ejecución de la tarea nocturna automática (HH:mm)'),
+      ('eett_cron_ultima_ejecucion', '', 'Fecha/hora ISO de última ejecución de la tarea de renovación'),
+      ('eett_cron_ultimo_resumen', '', 'Resumen del resultado de la última renovación automática/manual'),
+      ('eett_jefatura_firmante', 'Ing. Jorge Luis Escobar Espinoza', 'Nombre de la Jefatura firmante por defecto en el Anexo N° 02'),
+      ('eett_jefatura_cargo', 'Jefe, Oficina de Tecnología de Información y Comunicaciones (OTIC)', 'Cargo de la Jefatura firmante por defecto'),
+      ('eett_unidad_operativa_defecto', '01.100.05.00 OFICINA DE TECNOLOGÍA DE INFORMACIÓN Y COMUNICACIONES (OTIC)', 'Unidad Operativa por defecto para Anexo N° 02'),
+      ('eett_poi_pei_defecto', 'AOI00009600027', 'Código Actividad POI / Acción Estratégica PEI por defecto')
+    `);
+
+    // 2.1 Tablas para Generador Inteligente de Especificaciones Técnicas (EE.TT.) y Base de Conocimiento UNALM
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS eett_plantillas (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        codigo VARCHAR(60) NOT NULL UNIQUE,
+        nombre VARCHAR(200) NOT NULL,
+        tipo_contratacion ENUM('CONTRATO_MENOR', 'PERU_COMPRAS', 'MIXTO') NOT NULL DEFAULT 'CONTRATO_MENOR',
+        categoria VARCHAR(150) NOT NULL DEFAULT 'General TI',
+        descripcion TEXT NULL,
+        unidad_operativa VARCHAR(255) NULL,
+        codigo_poi_pei VARCHAR(120) NULL,
+        denominacion_base VARCHAR(255) NULL,
+        finalidad_publica_base TEXT NULL,
+        objetivo_contratacion_base TEXT NULL,
+        especificaciones_base_json LONGTEXT NULL,
+        unidad_medida VARCHAR(80) NOT NULL DEFAULT 'Unidad',
+        lugar_entrega VARCHAR(255) NULL,
+        horario_entrega VARCHAR(255) NULL,
+        plazo_entrega VARCHAR(255) NULL,
+        requisitos_proveedor TEXT NULL,
+        tiempo_experiencia VARCHAR(150) NULL DEFAULT 'NO APLICA',
+        requiere_personal_especializado VARCHAR(150) NULL DEFAULT 'NO APLICA',
+        forma_pago TEXT NULL,
+        total_pagos VARCHAR(100) NULL DEFAULT 'Pago ÚNICO',
+        condiciones_complementarias_json LONGTEXT NULL,
+        jefatura_firmante VARCHAR(200) NULL,
+        jefatura_cargo VARCHAR(220) NULL,
+        activo TINYINT(1) NOT NULL DEFAULT 1,
+        orden INT NOT NULL DEFAULT 1,
+        creado_por_id INT NULL,
+        creado_en DATETIME DEFAULT CURRENT_TIMESTAMP,
+        actualizado_en DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_eett_tpl_tipo (tipo_contratacion),
+        INDEX idx_eett_tpl_activo (activo)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS eett_catalogo_cache (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        clave_busqueda VARCHAR(180) NOT NULL UNIQUE,
+        nombre_equipo VARCHAR(255) NOT NULL,
+        categoria_peru_compras VARCHAR(255) NULL,
+        codigo_referencia VARCHAR(180) NULL,
+        resumen_objeto TEXT NULL,
+        finalidad_publica_sugerida TEXT NULL,
+        especificaciones_json LONGTEXT NOT NULL,
+        garantia_condiciones TEXT NULL,
+        entregables_y_pruebas TEXT NULL,
+        plazo_entrega_sugerido TEXT NULL,
+        observaciones_normativa TEXT NULL,
+        modelo_ia_usado VARCHAR(80) NULL,
+        origen_fuente ENUM('IA_GEMINI', 'MANUAL_INTERNO', 'MIXTO') NOT NULL DEFAULT 'IA_GEMINI',
+        modalidad_compra ENUM('PERU_COMPRAS', 'CONTRATO_MENOR', 'AMBAS') NOT NULL DEFAULT 'AMBAS',
+        unidad_medida VARCHAR(80) NOT NULL DEFAULT 'Unidad',
+        precio_referencial_info VARCHAR(150) NULL,
+        editado_manualmente TINYINT(1) NOT NULL DEFAULT 0,
+        veces_consultado INT NOT NULL DEFAULT 1,
+        creado_por_id INT NULL,
+        actualizado_en DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        expira_en DATETIME NOT NULL,
+        INDEX idx_eett_cache_expira (expira_en),
+        INDEX idx_eett_cache_nombre (nombre_equipo)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS eett_solicitudes (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        codigo_correlativo VARCHAR(40) NOT NULL UNIQUE,
+        solicitante_id INT NOT NULL,
+        dependencia_solicitante VARCHAR(200) NULL,
+        modalidad_compra ENUM('CONTRATO_MENOR', 'PERU_COMPRAS', 'MIXTO') NOT NULL DEFAULT 'CONTRATO_MENOR',
+        plantilla_id INT NULL,
+        unidad_operativa VARCHAR(255) NULL,
+        codigo_poi_pei VARCHAR(120) NULL,
+        cache_id INT NULL,
+        nombre_equipo VARCHAR(200) NOT NULL,
+        cantidad INT NOT NULL DEFAULT 1,
+        unidad_medida VARCHAR(80) NOT NULL DEFAULT 'Unidad',
+        categoria_peru_compras VARCHAR(180) NULL,
+        objeto_contratacion TEXT NOT NULL,
+        finalidad_publica TEXT NULL,
+        objetivo_contratacion TEXT NULL,
+        especificaciones_json LONGTEXT NOT NULL,
+        garantia_condiciones TEXT NULL,
+        entregables_y_pruebas TEXT NULL,
+        plazo_entrega VARCHAR(255) NULL,
+        lugar_entrega VARCHAR(255) NULL,
+        horario_entrega VARCHAR(255) NULL,
+        requisitos_proveedor TEXT NULL,
+        tiempo_minimo_experiencia VARCHAR(150) NULL,
+        requiere_personal_especializado VARCHAR(150) NULL,
+        forma_pago_conformidad TEXT NULL,
+        total_pagos VARCHAR(100) NULL DEFAULT 'Pago ÚNICO',
+        observaciones_contratacion TEXT NULL,
+        condiciones_anexo_json LONGTEXT NULL,
+        codigo_verificacion_qr VARCHAR(64) NULL,
+        estado ENUM('BORRADOR', 'EN_REVISION_OTIC', 'OBSERVADO', 'VALIDADO_OTIC', 'RECHAZADO') NOT NULL DEFAULT 'BORRADOR',
+        validador_otic_id INT NULL,
+        observacion_validador TEXT NULL,
+        fecha_validacion DATETIME NULL,
+        firma_digital_estado ENUM('PENDIENTE', 'FIRMADO_SOLICITANTE', 'VB_TECNICO_FIRMADO', 'FIRMADO_COMPLETO') NOT NULL DEFAULT 'PENDIENTE',
+        firma_digital_ruta VARCHAR(255) NULL,
+        firma_digital_sha256 VARCHAR(64) NULL,
+        firma_digital_metadata_json LONGTEXT NULL,
+        firma_digital_fecha DATETIME NULL,
+        firmado_por_id INT NULL,
+        creado_en DATETIME DEFAULT CURRENT_TIMESTAMP,
+        actualizado_en DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_eett_sol_estado (estado),
+        INDEX idx_eett_sol_user (solicitante_id),
+        INDEX idx_eett_sol_qr (codigo_verificacion_qr)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // 2.1.1 Tablas de control granular de acceso EE.TT. / TDR (masivo por rol + individual por persona)
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS eett_permisos_roles (
+        rol_codigo VARCHAR(60) PRIMARY KEY,
+        nivel ENUM('NONE', 'GENERATE', 'VALIDATE') NOT NULL DEFAULT 'NONE',
+        actualizado_en DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS eett_permisos_usuarios (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        usuario_id INT NOT NULL UNIQUE,
+        nivel ENUM('NONE', 'GENERATE', 'VALIDATE') NOT NULL DEFAULT 'GENERATE',
+        asignado_por_id INT NULL,
+        nota VARCHAR(255) NULL,
+        actualizado_en DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT fk_eett_pu_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios (id) ON DELETE CASCADE,
+        INDEX idx_eett_pu_nivel (nivel)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    await connection.query(`
+      INSERT IGNORE INTO eett_permisos_roles (rol_codigo, nivel)
+      SELECT codigo, 'NONE' FROM roles WHERE codigo != 'ADMIN'
+    `);
+
+    // 2.1.2 Tablas de seguridad: protección anti-fuerza bruta y alertas de acceso anómalo
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS login_intentos_seguridad (
+        clave VARCHAR(160) PRIMARY KEY,
+        tipo ENUM('EMAIL', 'IP') NOT NULL,
+        intentos_fallidos INT NOT NULL DEFAULT 0,
+        bloqueado_hasta DATETIME NULL,
+        ultimo_intento DATETIME DEFAULT CURRENT_TIMESTAMP,
+        ultima_ip VARCHAR(64) NULL,
+        ultimo_user_agent VARCHAR(255) NULL,
+        ultimo_email_intentado VARCHAR(150) NULL,
+        ultimo_motivo VARCHAR(255) NULL,
+        INDEX idx_login_sec_bloqueo (bloqueado_hasta)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    const securityAlterColumns = [
+      `ALTER TABLE login_intentos_seguridad ADD COLUMN ultimo_user_agent VARCHAR(255) NULL AFTER ultima_ip`,
+      `ALTER TABLE login_intentos_seguridad ADD COLUMN ultimo_email_intentado VARCHAR(150) NULL AFTER ultimo_user_agent`,
+      `ALTER TABLE login_intentos_seguridad ADD COLUMN ultimo_motivo VARCHAR(255) NULL AFTER ultimo_email_intentado`,
+      `ALTER TABLE usuarios ADD COLUMN ultima_actividad_en DATETIME NULL`,
+      `ALTER TABLE usuarios ADD COLUMN ultima_ip VARCHAR(64) NULL`,
+      `ALTER TABLE usuarios ADD COLUMN ultimo_user_agent VARCHAR(255) NULL`,
+      `ALTER TABLE usuarios ADD COLUMN sesion_activa TINYINT(1) NOT NULL DEFAULT 0`,
+      `ALTER TABLE tickets ADD COLUMN fecha_asignacion DATETIME NULL AFTER fecha_apertura`,
+    ];
+    for (const ddl of securityAlterColumns) {
+      try {
+        await connection.query(ddl);
+      } catch (err: any) {
+        if (!String(err?.message || '').includes('Duplicate column name')) {
+          throw err;
+        }
+      }
+    }
+
+    // Backfill idempotente de fecha_asignacion usando la primera asignación registrada en auditoría
+    await connection.query(`
+      UPDATE tickets t
+      INNER JOIN (
+        SELECT ticket_id, MIN(fecha) AS primera_asignacion
+        FROM logs_auditoria
+        WHERE accion = 'ASIGNACION_TECNICO' AND ticket_id IS NOT NULL
+        GROUP BY ticket_id
+      ) la ON la.ticket_id = t.id
+      SET t.fecha_asignacion = la.primera_asignacion
+      WHERE t.fecha_asignacion IS NULL
+    `);
+
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS security_alertas_acceso (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        tipo_alerta VARCHAR(60) NOT NULL,
+        email_intentado VARCHAR(150) NULL,
+        ip_origen VARCHAR(64) NULL,
+        user_agent VARCHAR(255) NULL,
+        intentos INT NOT NULL DEFAULT 1,
+        detalles TEXT NULL,
+        fecha DATETIME DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_sec_alert_fecha (fecha),
+        INDEX idx_sec_alert_ip (ip_origen)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // 2.2 Migraciones incrementales idempotentes para instalaciones previas de EE.TT.
+    const eettAlterColumns = [
+      `ALTER TABLE eett_catalogo_cache ADD COLUMN origen_fuente ENUM('IA_GEMINI', 'MANUAL_INTERNO', 'MIXTO') NOT NULL DEFAULT 'IA_GEMINI' AFTER modelo_ia_usado`,
+      `ALTER TABLE eett_catalogo_cache ADD COLUMN modalidad_compra ENUM('PERU_COMPRAS', 'CONTRATO_MENOR', 'AMBAS') NOT NULL DEFAULT 'AMBAS' AFTER origen_fuente`,
+      `ALTER TABLE eett_catalogo_cache ADD COLUMN unidad_medida VARCHAR(80) NOT NULL DEFAULT 'Unidad' AFTER modalidad_compra`,
+      `ALTER TABLE eett_catalogo_cache ADD COLUMN precio_referencial_info VARCHAR(150) NULL AFTER unidad_medida`,
+      `ALTER TABLE eett_catalogo_cache ADD COLUMN editado_manualmente TINYINT(1) NOT NULL DEFAULT 0 AFTER precio_referencial_info`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN modalidad_compra ENUM('CONTRATO_MENOR', 'PERU_COMPRAS', 'MIXTO') NOT NULL DEFAULT 'CONTRATO_MENOR' AFTER dependencia_solicitante`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN plantilla_id INT NULL AFTER modalidad_compra`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN unidad_operativa VARCHAR(255) NULL AFTER plantilla_id`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN codigo_poi_pei VARCHAR(120) NULL AFTER unidad_operativa`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN unidad_medida VARCHAR(80) NOT NULL DEFAULT 'Unidad' AFTER cantidad`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN objetivo_contratacion TEXT NULL AFTER finalidad_publica`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN horario_entrega VARCHAR(255) NULL AFTER lugar_entrega`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN requisitos_proveedor TEXT NULL AFTER horario_entrega`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN tiempo_minimo_experiencia VARCHAR(150) NULL AFTER requisitos_proveedor`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN requiere_personal_especializado VARCHAR(150) NULL AFTER tiempo_minimo_experiencia`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN total_pagos VARCHAR(100) NULL DEFAULT 'Pago ÚNICO' AFTER forma_pago_conformidad`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN condiciones_anexo_json LONGTEXT NULL AFTER observaciones_contratacion`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN codigo_verificacion_qr VARCHAR(64) NULL AFTER condiciones_anexo_json`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN firma_digital_estado ENUM('PENDIENTE', 'FIRMADO_SOLICITANTE', 'VB_TECNICO_FIRMADO', 'FIRMADO_COMPLETO') NOT NULL DEFAULT 'PENDIENTE' AFTER fecha_validacion`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN firma_digital_ruta VARCHAR(255) NULL AFTER firma_digital_estado`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN firma_digital_sha256 VARCHAR(64) NULL AFTER firma_digital_ruta`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN firma_digital_metadata_json LONGTEXT NULL AFTER firma_digital_sha256`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN firma_digital_fecha DATETIME NULL AFTER firma_digital_metadata_json`,
+      `ALTER TABLE eett_solicitudes ADD COLUMN firmado_por_id INT NULL AFTER firma_digital_fecha`,
+      `ALTER TABLE eett_solicitudes MODIFY COLUMN plazo_entrega TEXT NULL`,
+      `ALTER TABLE eett_solicitudes MODIFY COLUMN lugar_entrega VARCHAR(255) NULL`,
+      `ALTER TABLE eett_catalogo_cache MODIFY COLUMN plazo_entrega_sugerido TEXT NULL`,
+      `ALTER TABLE eett_catalogo_cache MODIFY COLUMN nombre_equipo VARCHAR(255) NOT NULL`,
+      `ALTER TABLE eett_catalogo_cache MODIFY COLUMN categoria_peru_compras VARCHAR(255) NULL`,
+      `ALTER TABLE eett_catalogo_cache MODIFY COLUMN codigo_referencia VARCHAR(180) NULL`,
+      `ALTER TABLE eett_solicitudes MODIFY COLUMN nombre_equipo VARCHAR(255) NOT NULL`,
+      `ALTER TABLE eett_solicitudes MODIFY COLUMN categoria_peru_compras VARCHAR(255) NULL`,
+      `ALTER TABLE tickets ADD COLUMN sla_pausado TINYINT(1) NOT NULL DEFAULT 0`,
+      `ALTER TABLE tickets ADD COLUMN sla_pausado_desde DATETIME NULL`,
+      `ALTER TABLE tickets ADD COLUMN sla_minutos_pausados INT NOT NULL DEFAULT 0`,
+      `ALTER TABLE usuarios ADD COLUMN ad_username VARCHAR(120) NULL`,
+      `ALTER TABLE usuarios ADD COLUMN editado_manual_admin TINYINT(1) NOT NULL DEFAULT 0`,
+      `ALTER TABLE usuarios ADD COLUMN fecha_registro_ad DATETIME NULL`,
+      `ALTER TABLE usuarios MODIFY COLUMN facultad_dependencia VARCHAR(255) NOT NULL`,
+    ];
+    for (const alterSql of eettAlterColumns) {
+      try {
+        await connection.query(alterSql);
+      } catch (e: any) {
+        if (!e.message?.includes('Duplicate column')) {
+          // Ignorar si ya existe
+        }
+      }
+    }
+
+    // 2.3 Sembrar Plantillas Parametrizables / Base de Conocimiento Interna UNALM (si la tabla está vacía)
+    const [tplCountRows] = await connection.query<any[]>(`SELECT COUNT(id) AS total FROM eett_plantillas`);
+    if (!tplCountRows[0] || tplCountRows[0].total === 0) {
+      const defaultLugar = 'Los bienes deben ser verificados en el Almacén Central de la UNALM (Av. la Universidad S/N Lima-Lima-La Molina) Referencia (frente al Huerto).';
+      const defaultHorario = 'El horario del Almacén Central de la UNALM, de Lunes a Viernes de 8:00 a.m. a 12:00 m y de 1:00 p.m. a 3:00 p.m.';
+      const defaultPlazo = 'El plazo de entrega es hasta diez (10) días calendarios, contabilizados desde el día siguiente de la notificación de la orden de compra.';
+      const defaultReq = 'Contar con Registro Nacional de Proveedores vigente.\nContar con RUC activo y habido.\nNo estar impedido para contratar con el Estado.\nPertenecer al rubro objeto de la contratación.';
+      const defaultPago = 'El pago único después de cumplir con la entrega del bien, verificación y puesta en marcha del equipo (en caso de ser necesario), capacitación y conformidad respectiva del usuario.';
+      const defaultCond = {
+        otras_penalidades: 'NO APLICA',
+        embalaje: 'Embalaje original de fábrica, sellado, sin golpes ni humedad.',
+        transporte: 'El proveedor será el único responsable del transporte de los bienes, debiendo garantizar que los mismos sean entregados en el Almacén Central en condiciones óptimas, sin daños y en estado nuevo.',
+        acondicionamiento: 'NO APLICA',
+        capacitacion: 'NO APLICA',
+        visitas_muestras: 'NO APLICA',
+        mantenimiento_preventivo: 'NO APLICA',
+        soporte_tecnico: 'Soporte técnico ante fallas de fábrica según garantía comercial vigente.',
+        garantia: 'Garantía comercial mínima contra defectos de fabricación.',
+        seguros: 'No corresponde',
+      };
+
+      const seedTemplates = [
+        [
+          'ANEXO02-MENOR-TI',
+          'Anexo N° 02 Oficial — Contrato Menor de Bienes TI / Insumos',
+          'CONTRATO_MENOR',
+          'Compras Menores (Sin Perú Compras)',
+          'Plantilla base oficial UNALM bajo Ley N° 32069 y D.S. N° 009-2025-EF para bienes menores o fuera de Catálogo Electrónico.',
+          '01.100.05.00 OFICINA DE TECNOLOGÍA DE INFORMACIÓN Y COMUNICACIONES (OTIC)',
+          'AOI00009600027',
+          'Adquisición de bienes e insumos tecnológicos para la Oficina de Tecnología de Información y Comunicaciones (OTIC)',
+          'La presente contratación tiene por finalidad contar con equipamiento e insumos operativos que garanticen la continuidad de los servicios institucionales de la UNALM.',
+          'Adquirir bienes que cumplan con estándares de calidad, seguridad y garantía comercial para el personal y unidades académicas/administrativas.',
+          JSON.stringify([
+            { categoria: 'Identificación', parametro: 'Condición del Bien', requerimiento_minimo: 'Producto nuevo, original, de primer uso y libre de defectos', observacion_tecnica: 'Verificación en Almacén Central' },
+            { categoria: 'Compatibilidad', parametro: 'Alimentación / Estándar', requerimiento_minimo: '220V / 60Hz (cuando aplique equipo eléctrico) con certificación vigente', observacion_tecnica: 'Apto para Perú' },
+          ]),
+          'Unidad',
+          defaultLugar,
+          defaultHorario,
+          defaultPlazo,
+          defaultReq,
+          'NO APLICA',
+          'NO APLICA',
+          defaultPago,
+          'Pago ÚNICO',
+          JSON.stringify({ ...defaultCond, garantia: 'Mínimo 12 meses de garantía comercial contra defectos de fábrica con reposición inmediata.' }),
+          'Ing. Jorge Luis Escobar Espinoza',
+          'Jefe, Oficina de Tecnología de Información y Comunicaciones (OTIC)',
+          1,
+        ],
+        [
+          'ANEXO02-PC-COMPUTO',
+          'Catálogo PERÚ COMPRAS — Computadoras / Laptops / Monitores',
+          'PERU_COMPRAS',
+          'Acuerdo Marco PERÚ COMPRAS',
+          'Base técnica estandarizada OTIC para adquisición de equipos de cómputo corporativos mediante Catálogo Electrónico o referencia de Fichas-Producto.',
+          '01.100.05.00 OFICINA DE TECNOLOGÍA DE INFORMACIÓN Y COMUNICACIONES (OTIC)',
+          'AOI00009600027',
+          'Adquisición de equipamiento de cómputo institucional para dependencias de la UNALM',
+          'Dotar de estaciones de trabajo y portátiles de alto rendimiento que aseguren el desempeño académico, investigativo y administrativo.',
+          'Adquirir equipos de cómputo con soporte empresarial, pluralidad de marcas y compatibilidad eléctrica nacional.',
+          JSON.stringify([
+            { categoria: 'Procesamiento', parametro: 'Arquitectura / Núcleos', requerimiento_minimo: 'Mínimo 8 núcleos físicos / 12 hilos o superior de generación empresarial vigente', observacion_tecnica: 'Indicar ficha homologada Perú Compras' },
+            { categoria: 'Memoria y Disco', parametro: 'RAM y Almacenamiento', requerimiento_minimo: 'Mínimo 16 GB DDR4/DDR5 expandible y SSD NVMe M.2 de 512 GB o superior', observacion_tecnica: 'Rendimiento PCIe' },
+            { categoria: 'Energía y Normativa', parametro: 'Compatibilidad Eléctrica', requerimiento_minimo: 'Fuente 100-240V / 50-60Hz con cable NEMA 5-15P compatible con Perú', observacion_tecnica: 'Certificación Energy Star / EPEAT' },
+          ]),
+          'Unidad',
+          defaultLugar,
+          defaultHorario,
+          'Hasta quince (15) días calendarios, contabilizados desde el día siguiente de la notificación de la orden de compra.',
+          defaultReq,
+          'NO APLICA',
+          'NO APLICA',
+          defaultPago,
+          'Pago ÚNICO',
+          JSON.stringify({
+            ...defaultCond,
+            soporte_tecnico: 'Atención on-site en campus UNALM La Molina (8x5 NBD) con reposición DOA dentro de los primeros 15 días.',
+            garantia: 'Mínimo treinta y seis (36) meses de garantía comercial del fabricante on-site.',
+          }),
+          'Ing. Jorge Luis Escobar Espinoza',
+          'Jefe, Oficina de Tecnología de Información y Comunicaciones (OTIC)',
+          2,
+        ],
+        [
+          'KB-OTIC-REDES',
+          'Infraestructura de Redes y Conectividad (Switches / APs / UPS)',
+          'MIXTO',
+          'Redes y Telecomunicaciones OTIC',
+          'Base de conocimiento técnica de la Unidad de Redes para equipamiento activo, inalámbrico, cableado estructurado y respaldo eléctrico.',
+          '01.100.05.00 OFICINA DE TECNOLOGÍA DE INFORMACIÓN Y COMUNICACIONES (OTIC)',
+          'AOI00009600027',
+          'Adquisición de equipamiento de redes y conectividad para infraestructura de la UNALM',
+          'Garantizar conectividad segura, alta disponibilidad y continuidad de la red troncal universitaria.',
+          'Renovar y ampliar la capacidad de conmutación, cobertura inalámbrica o protección eléctrica en campus.',
+          JSON.stringify([
+            { categoria: 'Operación de Red', parametro: 'Capacidad y Gestión', requerimiento_minimo: 'Administrable Capa 2/3, VLAN 802.1Q, SNMPv3, SSH y compatibilidad IPv4/IPv6', observacion_tecnica: 'Integración con núcleo OTIC' },
+            { categoria: 'Alimentación', parametro: 'Voltaje / Respaldo', requerimiento_minimo: '220V / 60Hz con puesta a tierra y protección contra sobretensiones', observacion_tecnica: 'Pruebas en sitio' },
+          ]),
+          'Unidad',
+          defaultLugar,
+          defaultHorario,
+          defaultPlazo,
+          defaultReq,
+          'NO APLICA',
+          'Opcional según complejidad (coordinación con Unidad de Redes OTIC)',
+          defaultPago,
+          'Pago ÚNICO',
+          JSON.stringify({
+            ...defaultCond,
+            acondicionamiento: 'Montaje y pruebas básicas de enlace en coordinación con Unidad de Redes OTIC (de corresponder).',
+            soporte_tecnico: 'Soporte del fabricante y actualización de firmware sin costo adicional durante la garantía.',
+            garantia: 'Mínimo treinta y seis (36) meses de garantía comercial y soporte técnico.',
+          }),
+          'Ing. Jorge Luis Escobar Espinoza',
+          'Jefe, Oficina de Tecnología de Información y Comunicaciones (OTIC)',
+          3,
+        ],
+        [
+          'KB-OTIC-PERIFERICOS',
+          'Soporte Técnico — Periféricos, Accesorios y Repuestos (Compra Menor)',
+          'CONTRATO_MENOR',
+          'Soporte Técnico y Periféricos',
+          'Para mouse, teclados, lectores, cámaras web, memorias, discos externos, adaptadores, cables y repuestos menores no sujetos a Perú Compras.',
+          '01.100.05.00 OFICINA DE TECNOLOGÍA DE INFORMACIÓN Y COMUNICACIONES (OTIC)',
+          'AOI00009600027',
+          'Adquisición de periféricos y accesorios informáticos para Soporte Técnico OTIC',
+          'Atender oportunamente requerimientos de reposición y mantenimiento preventivo/correctivo en oficinas y laboratorios de la UNALM.',
+          'Contar con stock de periféricos compatibles y certificados con garantía comercial local.',
+          JSON.stringify([
+            { categoria: 'Compatibilidad', parametro: 'Interfaz Estándar', requerimiento_minimo: 'Plug & Play compatible con Windows 10/11, Linux y puertos USB estándar', observacion_tecnica: 'Sin software propietario bloqueante' },
+            { categoria: 'Calidad', parametro: 'Estado y Garantía', requerimiento_minimo: 'Producto original de primer uso en empaque sellado de fábrica', observacion_tecnica: 'Revisión física en Almacén Central' },
+          ]),
+          'Unidad',
+          defaultLugar,
+          defaultHorario,
+          defaultPlazo,
+          defaultReq,
+          'NO APLICA',
+          'NO APLICA',
+          defaultPago,
+          'Pago ÚNICO',
+          JSON.stringify({ ...defaultCond, garantia: 'Mínimo doce (12) meses de garantía comercial con reemplazo por falla de fábrica.' }),
+          'Ing. Jorge Luis Escobar Espinoza',
+          'Jefe, Oficina de Tecnología de Información y Comunicaciones (OTIC)',
+          4,
+        ],
+        [
+          'KB-OTIC-SOFTWARE',
+          'Licencias de Software, Certificados Digitales y Suscripciones',
+          'CONTRATO_MENOR',
+          'Software y Seguridad Informática',
+          'Plantilla orientada a adquisición de licenciamiento institucional, antivirus corporativo, certificados SSL o software académico especializado.',
+          '01.100.05.00 OFICINA DE TECNOLOGÍA DE INFORMACIÓN Y COMUNICACIONES (OTIC)',
+          'AOI00009600027',
+          'Adquisición de licencias de software y suscripción tecnológica para la UNALM',
+          'Asegurar legalidad de licenciamiento, seguridad informática y continuidad operativa de plataformas universitarias.',
+          'Obtener activación oficial emitida directamente a nombre de la Universidad Nacional Agraria La Molina.',
+          JSON.stringify([
+            { categoria: 'Licenciamiento', parametro: 'Titularidad y Vigencia', requerimiento_minimo: 'Licencia oficial registrada a nombre de UNALM, activación electrónica verificable', observacion_tecnica: 'Carta de canal autorizado del fabricante' },
+            { categoria: 'Soporte', parametro: 'Actualizaciones', requerimiento_minimo: 'Incluye parches de seguridad y actualizaciones de versión durante toda la vigencia', observacion_tecnica: 'Consola / Portal oficial' },
+          ]),
+          'Licencia',
+          'Entrega electrónica oficial al correo de OTIC y documento en Mesa de Partes / Almacén Central UNALM.',
+          defaultHorario,
+          'Hasta cinco (05) días calendarios desde el día siguiente de notificada la orden de compra.',
+          defaultReq,
+          'NO APLICA',
+          'NO APLICA',
+          defaultPago,
+          'Pago ÚNICO',
+          JSON.stringify({
+            ...defaultCond,
+            transporte: 'Envío de credenciales / certificados electrónicos de licenciamiento a nombre de la UNALM.',
+            garantia: 'Garantía de validez y soporte del fabricante durante todo el periodo de suscripción.',
+          }),
+          'Ing. Jorge Luis Escobar Espinoza',
+          'Jefe, Oficina de Tecnología de Información y Comunicaciones (OTIC)',
+          5,
+        ],
+    ];
+
+      for (const tpl of seedTemplates) {
+        await connection.query(
+          `INSERT IGNORE INTO eett_plantillas (
+            codigo, nombre, tipo_contratacion, categoria, descripcion, unidad_operativa, codigo_poi_pei,
+            denominacion_base, finalidad_publica_base, objetivo_contratacion_base, especificaciones_base_json,
+            unidad_medida, lugar_entrega, horario_entrega, plazo_entrega, requisitos_proveedor,
+            tiempo_experiencia, requiere_personal_especializado, forma_pago, total_pagos,
+            condiciones_complementarias_json, jefatura_firmante, jefatura_cargo, orden
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          tpl
+        );
+      }
+    }
 
     // 3. Asegurar columna complejidad en tickets si no existe
     try {
@@ -413,22 +914,6 @@ export async function runDatabaseMigrations(): Promise<void> {
         rolId: 4, // SOLICITANTE
         facultad: 'Facultad de Ciencias',
         telefono: '912345678'
-      },
-      {
-        nombres: 'David',
-        apellidos: 'Mendoza (Técnico Redes)',
-        email: 'tecnico.redes@lamolina.edu.pe',
-        rolId: 3, // TECNICO
-        facultad: 'OTIC - Área de Redes y Telecomunicaciones',
-        telefono: '01-614-7800 Ext 103'
-      },
-      {
-        nombres: 'Marco',
-        apellidos: 'Valdivia (Esp. Electricidad)',
-        email: 'tecnico.electricidad@lamolina.edu.pe',
-        rolId: 7, // TECNICO_SG
-        facultad: 'Unidad de Servicios Generales - Taller Electricidad',
-        telefono: '998811223'
       }
     ];
 
@@ -557,63 +1042,53 @@ export async function runDatabaseMigrations(): Promise<void> {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
-    // Semilla inicial de materiales para los talleres de Servicios Generales UNALM
-    const [matCount]: any = await connection.query(`SELECT COUNT(*) as total FROM materiales_inventario_sg`);
-    if (matCount[0].total === 0) {
-      const materialesIniciales = [
-        // Electricidad
-        ['MAT-ELEC-001', 'Cable Mellizo 2x14 AWG (100m)', 'Electricidad', 'Rollo', 18, 5, 'Almacén SG - Estante E-01', 120.00],
-        ['MAT-ELEC-002', 'Interruptor Termomagnético 2x20A', 'Electricidad', 'Unidad (und)', 24, 6, 'Almacén SG - Estante E-02', 35.00],
-        ['MAT-ELEC-003', 'Panel LED 40W 60x60cm Luz Fría', 'Electricidad', 'Unidad (und)', 15, 8, 'Almacén SG - Estante E-03', 45.00],
-        ['MAT-ELEC-004', 'Cinta Aislante 3M Temflex 1700', 'Electricidad', 'Unidad (und)', 45, 10, 'Almacén SG - Gaveta 1', 6.50],
-        ['MAT-ELEC-005', 'Tomacorriente Doble con Puesta a Tierra', 'Electricidad', 'Unidad (und)', 32, 10, 'Almacén SG - Estante E-02', 18.00],
+    // Nota: La tabla materiales_inventario_sg inicia vacía para ser poblada con inventario real de Servicios Generales.
 
-        // Gasfitería e Instalaciones Sanitarias
-        ['MAT-GASF-001', 'Tubo PVC Agua Fría 1/2 pulgada x 5m', 'Gasfitería', 'Tubo (5m)', 35, 10, 'Taller Gasfitería - Racks', 14.50],
-        ['MAT-GASF-002', 'Cinta Teflón 3/4 pulgada', 'Gasfitería', 'Unidad (und)', 50, 15, 'Almacén SG - Gaveta 2', 3.00],
-        ['MAT-GASF-003', 'Pegamento PVC Oatey 8oz (237ml)', 'Gasfitería', 'Lata (8oz)', 12, 4, 'Almacén SG - Estante G-01', 28.00],
-        ['MAT-GASF-004', 'Válvula Esférica de Bronce 1/2 pulgada', 'Gasfitería', 'Unidad (und)', 16, 5, 'Almacén SG - Estante G-02', 22.00],
-        ['MAT-GASF-005', 'Grifería para Lavatorio Tipo Palanca', 'Gasfitería', 'Unidad (und)', 8, 4, 'Almacén SG - Estante G-03', 65.00],
-        ['MAT-GASF-006', 'Empaquetadura para Inodoro / Vástago', 'Gasfitería', 'Bolsa (10 und)', 20, 5, 'Almacén SG - Gaveta 2', 12.00],
-
-        // Carpintería
-        ['MAT-CARP-001', 'Plancha Melamina 18mm Blanco 2.14x2.44m', 'Carpintería', 'Plancha', 9, 3, 'Taller Carpintería - Estiba', 140.00],
-        ['MAT-CARP-002', 'Bisagra Cangrejo Recta 35mm (Par)', 'Carpintería', 'Par', 28, 8, 'Taller Carpintería - Gaveta C1', 7.50],
-        ['MAT-CARP-003', 'Cola Sintética para Madera 1 Galón', 'Carpintería', 'Galón (gal)', 6, 2, 'Taller Carpintería - Estante C2', 38.00],
-        ['MAT-CARP-004', 'Tornillos Spax Autorroscantes 4x50mm', 'Carpintería', 'Caja (100 und)', 14, 5, 'Taller Carpintería - Gaveta C3', 18.00],
-        ['MAT-CARP-005', 'Lija para Madera grano 120 / 180', 'Carpintería', 'Pliego', 60, 20, 'Taller Carpintería - Gaveta C4', 2.00],
-
-        // Cerrajería y Soldadura
-        ['MAT-CERR-001', 'Cerradura de Embutir Forte 3 Golpes', 'Cerrajería', 'Unidad (und)', 12, 4, 'Almacén SG - Estante S-01', 85.00],
-        ['MAT-CERR-002', 'Candado de Seguridad Yale 50mm', 'Cerrajería', 'Unidad (und)', 10, 3, 'Almacén SG - Estante S-01', 42.00],
-        ['MAT-CERR-003', 'Electrodo Soldadura Cellocord E-6011 (1kg)', 'Cerrajería', 'Kilo (kg)', 25, 8, 'Taller Cerrajería - Estante 1', 19.50],
-        ['MAT-CERR-004', 'Disco de Corte Metal 4 1/2 pulgada DeWalt', 'Cerrajería', 'Unidad (und)', 30, 10, 'Taller Cerrajería - Estante 2', 5.50],
-
-        // Pintura y Albañilería
-        ['MAT-PINT-001', 'Pintura Látex CPP Duralátex Blanco 5 Gal', 'Pintura y Albañilería', 'Balde (5 gal)', 8, 3, 'Almacén SG - Zona Pintura', 195.00],
-        ['MAT-PINT-002', 'Bolsa de Cemento Sol Tipo I (42.5kg)', 'Pintura y Albañilería', 'Bolsa (42.5kg)', 15, 5, 'Almacén SG - Patio Obras', 29.50],
-        ['MAT-PINT-003', 'Rodillo de Felpa Antigota 9 pulgadas', 'Pintura y Albañilería', 'Unidad (und)', 14, 5, 'Almacén SG - Zona Pintura', 14.00],
-        ['MAT-PINT-004', 'Thinner Acrílico Estándar 1 Galón', 'Pintura y Albañilería', 'Galón (gal)', 5, 2, 'Almacén SG - Zona Solventes', 32.00],
-
-        // Mecánica Automotriz y Transporte
-        ['MAT-MECA-001', 'Aceite de Motor 15W-40 Mobil Delvac (1 Gal)', 'Mecánica Automotriz', 'Galón (gal)', 10, 3, 'Taller Mecánica - Estante M1', 88.00],
-        ['MAT-MECA-002', 'Líquido de Frenos DOT 4 Bosch 500ml', 'Mecánica Automotriz', 'Botella (500ml)', 12, 4, 'Taller Mecánica - Estante M2', 24.00],
-        ['MAT-MECA-003', 'Spray Lubricante Aflojatodo WD-40 11oz', 'Mecánica Automotriz', 'Lata (11oz)', 18, 5, 'Taller Mecánica - Estante M3', 26.50],
-        ['MAT-MECA-004', 'Filtro de Aceite para Camión Fuso Canter', 'Mecánica Automotriz', 'Unidad (und)', 4, 2, 'Taller Mecánica - Gaveta Filtros', 45.00],
-
-        // Áreas Verdes y Limpieza
-        ['MAT-JARD-001', 'Aceite 2 Tiempos para Motoguadaña STIHL 1L', 'Áreas Verdes', 'Litro (L)', 8, 3, 'Taller Jardinería - Estante J1', 35.00],
-        ['MAT-JARD-002', 'Nylon para Desbrozadora 3.0mm (Rollo 15m)', 'Áreas Verdes', 'Rollo', 16, 5, 'Taller Jardinería - Estante J2', 22.00],
-        ['MAT-LIMP-001', 'Bolsa Negra para Basura 140L (Paquete 50)', 'Limpieza y Saneamiento', 'Paquete (50 und)', 25, 8, 'Almacén SG - Limpieza', 38.00]
-      ];
-
-      for (const m of materialesIniciales) {
-        await connection.query(`
-          INSERT INTO materiales_inventario_sg
-          (codigo, nombre, categoria_taller, unidad_medida, stock_actual, stock_minimo, ubicacion_almacen, precio_unitario_estimado)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `, m);
+    // Asegurar soporte multi-equipo en tickets (ampliar numero_inventario a TEXT y crear ticket_equipos)
+    try {
+      const [colRows] = await connection.query<any[]>(
+        `SHOW COLUMNS FROM tickets WHERE Field = 'numero_inventario'`
+      );
+      const curType = String(colRows[0]?.Type || '').toLowerCase();
+      if (curType && !curType.includes('text')) {
+        try {
+          await connection.query(`ALTER TABLE tickets DROP INDEX idx_tickets_numero_inventario`);
+        } catch {
+          // Índice no existe o ya fue eliminado
+        }
+        await connection.query(`ALTER TABLE tickets MODIFY COLUMN numero_inventario TEXT NULL`);
       }
+    } catch (invColErr) {
+      console.warn('[Database Migration numero_inventario Warning]:', invColErr);
+    }
+
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS ticket_equipos (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        ticket_id INT NOT NULL,
+        numero_inventario VARCHAR(120) NOT NULL,
+        creado_en DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uk_ticket_equipo (ticket_id, numero_inventario),
+        INDEX idx_te_numero_inventario (numero_inventario),
+        CONSTRAINT fk_te_ticket FOREIGN KEY (ticket_id) REFERENCES tickets (id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    try {
+      const [existingInvTickets] = await connection.query<any[]>(
+        `SELECT id, numero_inventario FROM tickets WHERE numero_inventario IS NOT NULL AND TRIM(numero_inventario) != ''`
+      );
+      for (const row of existingInvTickets) {
+        const codes = parseInventoryCodes(row.numero_inventario);
+        for (const code of codes) {
+          await connection.query(
+            `INSERT IGNORE INTO ticket_equipos (ticket_id, numero_inventario) VALUES (?, ?)`,
+            [row.id, code]
+          );
+        }
+      }
+    } catch (backfillErr) {
+      console.warn('[Database Migration ticket_equipos backfill Warning]:', backfillErr);
     }
 
     // Asegurar tabla ticket_tecnicos para asignación múltiple en tickets complejos de OTIC

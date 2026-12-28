@@ -6,6 +6,8 @@ import { TechnicianProfileModal } from '../components/TechnicianProfileModal';
 import { SearchableDependenciaSelect } from '../components/SearchableDependenciaSelect';
 import { UNALM_DEPENDENCIAS_LIST } from '../data/unalmStructure';
 import { useToast } from '../components/Toast';
+import { useAuth } from '../context/AuthContext';
+import { EettAccessControlPanel } from '../components/eett/EettAccessControlPanel';
 import { validatePeruvianPhone, handlePhoneInputChange } from '../utils/phoneValidator';
 import {
   Users,
@@ -27,6 +29,7 @@ import {
   Camera,
   Upload,
   Network,
+  Sparkles,
 } from 'lucide-react';
 
 const ROLES_INFO: Record<number, { codigo: string; nombre: string; color: string }> = {
@@ -45,6 +48,8 @@ const ROLES_INFO: Record<number, { codigo: string; nombre: string; color: string
 const UNALM_DEPENDENCIAS = UNALM_DEPENDENCIAS_LIST;
 
 export const AdminUsersPage: React.FC = () => {
+  const { hasRole } = useAuth();
+  const isSuperAdmin = hasRole('ADMIN');
   const toast = useToast();
   const [users, setUsers] = useState<UserAdmin[]>([]);
   const [loading, setLoading] = useState(true);
@@ -75,6 +80,7 @@ export const AdminUsersPage: React.FC = () => {
   const [formTelefono, setFormTelefono] = useState('');
   const [formAnexo, setFormAnexo] = useState('');
   const [formEstado, setFormEstado] = useState<'ACTIVO' | 'INACTIVO' | 'BLOQUEADO'>('ACTIVO');
+  const [formPuedeDerivarArea, setFormPuedeDerivarArea] = useState(false);
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -95,6 +101,7 @@ export const AdminUsersPage: React.FC = () => {
   const [removePhotoFlag, setRemovePhotoFlag] = useState<boolean>(false);
 
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
+  const [isEettAccessModalOpen, setIsEettAccessModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [syncingLdap, setSyncingLdap] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -166,6 +173,7 @@ export const AdminUsersPage: React.FC = () => {
     setFormTelefono('');
     setFormAnexo('');
     setFormEstado('ACTIVO');
+    setFormPuedeDerivarArea(false);
     setEditPhotoFile(null);
     setEditPhotoPreview(null);
     setRemovePhotoFlag(false);
@@ -217,6 +225,7 @@ export const AdminUsersPage: React.FC = () => {
     setFormTelefono(user.telefono || '');
     setFormAnexo(user.anexo || '');
     setFormEstado(user.estado || 'ACTIVO');
+    setFormPuedeDerivarArea(Boolean(user.puedeDerivarArea));
     setEditPhotoFile(null);
     setEditPhotoPreview(user.fotoPerfil ? getAssetUrl(user.fotoPerfil) : null);
     setRemovePhotoFlag(false);
@@ -263,6 +272,7 @@ export const AdminUsersPage: React.FC = () => {
         cargo: formCargo,
         telefono: phoneValidation.cleanNumber || formTelefono.trim(),
         anexo: formAnexo,
+        puedeDerivarArea: formPuedeDerivarArea,
       });
 
       if (res.success) {
@@ -311,6 +321,7 @@ export const AdminUsersPage: React.FC = () => {
         telefono: phoneValidation.cleanNumber || formTelefono.trim(),
         anexo: formAnexo,
         estado: formEstado,
+        puedeDerivarArea: formPuedeDerivarArea,
       });
 
       if (res.success) {
@@ -401,35 +412,52 @@ export const AdminUsersPage: React.FC = () => {
   return (
     <div className="space-y-6 w-full max-w-[1700px] min-w-0 mx-auto px-3 sm:px-6 py-4 sm:py-6 overflow-hidden">
       {/* Top Header Card */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200 shadow-xs">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight flex items-center space-x-2.5">
-            <Users className="w-6 h-6 text-unalm-600" />
-            <span>Gestión de Usuarios y Personal Técnico (CRUD)</span>
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Administración de cuentas institucionales, asignación de roles y control de accesos OTIC y Servicios Generales (ROF 2023).
-          </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs relative overflow-hidden animate-soft-fade-up">
+        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 via-sky-500 to-indigo-500" />
+        <div className="flex items-start space-x-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md shrink-0 mt-0.5">
+            <Users className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+              Gestión de Usuarios y Personal Técnico (CRUD)
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Administración de cuentas institucionales, asignación de roles, protección A.D. y control de accesos OTIC y Servicios Generales.
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => setIsEettAccessModalOpen(true)}
+              className="px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 text-white rounded-2xl text-xs font-extrabold shadow-md hover:-translate-y-[1px] active:scale-95 transition-all duration-150 flex items-center space-x-2 cursor-pointer"
+              title="Controlar acceso masivo por rol e individual por persona al módulo Generador EE.TT. / TDR"
+            >
+              <Sparkles className="w-4 h-4 text-indigo-100" />
+              <span>Permisos EE.TT. / TDR</span>
+            </button>
+          )}
+
           <button
             onClick={() => setIsSyncModalOpen(true)}
             disabled={syncingLdap}
-            className="px-4 py-3 bg-sky-700 hover:bg-sky-800 text-white rounded-2xl text-xs font-extrabold shadow-md transition-all flex items-center space-x-2 disabled:opacity-50 cursor-pointer"
+            className="px-4 py-2.5 bg-gradient-to-r from-sky-600 to-blue-600 hover:brightness-110 text-white rounded-2xl text-xs font-extrabold shadow-md hover:-translate-y-[1px] active:scale-95 transition-all duration-150 flex items-center space-x-2 disabled:opacity-50 cursor-pointer"
             title="Importar y sincronizar usuarios en tiempo real desde el Directorio Activo (172.16.0.8)"
           >
             {syncingLdap ? (
               <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
             ) : (
-              <Network className="w-4 h-4 text-sky-200" />
+              <Network className="w-4 h-4 text-sky-100" />
             )}
             <span>{syncingLdap ? 'Sincronizando AD...' : 'Sincronizar Directorio Activo'}</span>
           </button>
 
           <button
             onClick={handleOpenCreateModal}
-            className="px-5 py-3 bg-unalm-600 hover:bg-unalm-700 text-white rounded-2xl text-xs font-extrabold shadow-md transition-all flex items-center space-x-2 cursor-pointer"
+            className="px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:brightness-110 text-white rounded-2xl text-xs font-extrabold shadow-md hover:-translate-y-[1px] active:scale-95 transition-all duration-150 flex items-center space-x-2 cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
             <span>Registrar Nuevo Usuario</span>
@@ -483,13 +511,13 @@ export const AdminUsersPage: React.FC = () => {
         <div className="flex space-x-2">
           <button
             onClick={loadUsers}
-            className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-extrabold transition-colors shadow-xs"
+            className="flex-1 py-2.5 bg-gradient-to-r from-slate-800 to-slate-900 hover:from-emerald-600 hover:to-teal-600 text-white rounded-xl text-xs font-extrabold transition-all duration-150 shadow-sm active:scale-95 cursor-pointer"
           >
             Buscar
           </button>
           <button
             onClick={loadUsers}
-            className="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl border border-slate-300 transition-colors"
+            className="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl border border-slate-300 transition-all duration-150 active:scale-95 cursor-pointer"
             title="Refrescar lista"
           >
             <RefreshCw className="w-4 h-4" />
@@ -498,20 +526,22 @@ export const AdminUsersPage: React.FC = () => {
       </div>
 
       {/* Users High-Efficiency Table / Cards Container */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-xs overflow-hidden">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-xs hover:shadow-md transition-shadow duration-200 overflow-hidden relative animate-soft-fade-up">
+        <div className="h-1 w-full bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500" />
         {/* Desktop Table View */}
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse min-w-[1040px]">
             <thead>
-              <tr className="bg-slate-100/80 text-slate-700 font-bold border-b border-slate-200">
-                <th className="py-3.5 px-4 w-[20%]">USUARIO / NOMBRES</th>
-                <th className="py-3.5 px-3 w-[15%]">CARGO / CONDICIÓN</th>
+              <tr className="bg-gradient-to-r from-slate-50 via-slate-100/95 to-slate-50 dark:from-slate-800 dark:via-slate-800/95 dark:to-slate-800 text-slate-600 dark:text-slate-200 font-extrabold uppercase tracking-wider text-[10.5px] border-b border-slate-200/90 dark:border-slate-700">
+                <th className="py-3.5 px-4 w-[18%]">USUARIO / NOMBRES</th>
+                <th className="py-3.5 px-3 w-[13%]">CARGO / CONDICIÓN</th>
                 <th className="py-3.5 px-4 w-[16%]">CORREO INSTITUCIONAL</th>
-                <th className="py-3.5 px-3 w-[14%]">ROL EN EL SISTEMA</th>
-                <th className="py-3.5 px-4 w-[18%]">FACULTAD O DEPENDENCIA UNALM</th>
-                <th className="py-3.5 px-3 w-[10%]">CELULAR / ANEXO</th>
-                <th className="py-3.5 px-2 w-[7%] text-center">ESTADO</th>
-                <th className="py-3.5 px-3 w-[9%] text-right sticky right-0 bg-slate-100/90 backdrop-blur-xs shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.05)]">
+                <th className="py-3.5 px-3 w-[13%]">ROL EN EL SISTEMA</th>
+                <th className="py-3.5 px-4 w-[16%]">FACULTAD O DEPENDENCIA UNALM</th>
+                <th className="py-3.5 px-3 w-[9%]">CELULAR / ANEXO</th>
+                <th className="py-3.5 px-3 w-[9%]">REGISTRO A.D.</th>
+                <th className="py-3.5 px-2 w-[6%] text-center">ESTADO</th>
+                <th className="py-3.5 px-3 w-[8%] text-right sticky right-0 bg-slate-100/90 backdrop-blur-xs shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.05)]">
                   ACCIONES
                 </th>
               </tr>
@@ -519,13 +549,13 @@ export const AdminUsersPage: React.FC = () => {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-400">
+                  <td colSpan={9} className="py-8 text-center text-slate-400">
                     Cargando usuarios...
                   </td>
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-400">
+                  <td colSpan={9} className="py-8 text-center text-slate-400">
                     No se encontraron usuarios con los filtros aplicados.
                   </td>
                 </tr>
@@ -588,9 +618,19 @@ export const AdminUsersPage: React.FC = () => {
                             #N/D (Sin Correo)
                           </span>
                         ) : (
-                          <span className="text-slate-600 font-mono text-[11px] truncate block" title={u.email}>
-                            {u.email}
-                          </span>
+                          <div className="space-y-0.5">
+                            <span className="text-slate-600 font-mono text-[11px] truncate block" title={u.email}>
+                              {u.email}
+                            </span>
+                            {u.editadoManualAdmin && (
+                              <span
+                                className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                title="Dato corregido por Admin General: protegido contra sobrescritura al sincronizar A.D."
+                              >
+                                Editado Admin
+                              </span>
+                            )}
+                          </div>
                         )}
                       </td>
                       <td className="py-3 px-3">
@@ -616,6 +656,14 @@ export const AdminUsersPage: React.FC = () => {
                               );
                             });
                           })()}
+                          {u.puedeDerivarArea && (
+                            <span
+                              className="inline-flex items-center px-2 py-0.5 rounded-md text-[9px] font-black bg-indigo-50 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700"
+                              title="Permiso Especial: Puede derivar tickets únicamente dentro de su área de especialidad"
+                            >
+                              ⇄ Deriva en su Área
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="py-3 px-4">
@@ -641,6 +689,24 @@ export const AdminUsersPage: React.FC = () => {
                           <span className="text-slate-400">—</span>
                         )}
                       </td>
+                      <td className="py-3 px-3 text-slate-600 text-[11px] whitespace-nowrap">
+                        {(() => {
+                          const regDate = u.fechaRegistroAd || u.creadoEn;
+                          if (!regDate) return <span className="text-slate-400">—</span>;
+                          const d = new Date(regDate);
+                          if (Number.isNaN(d.getTime())) return <span className="text-slate-400">—</span>;
+                          return (
+                            <div>
+                              <span className="font-semibold text-slate-700 block">
+                                {d.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+                              </span>
+                              <span className="text-[10px] text-slate-400 block">
+                                {u.fechaRegistroAd ? 'A.D.' : 'Sistema'} · {d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                            </div>
+                          );
+                        })()}
+                      </td>
                       <td className="py-3 px-2 text-center whitespace-nowrap">
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
@@ -653,27 +719,27 @@ export const AdminUsersPage: React.FC = () => {
                         </span>
                       </td>
 
-                      <td className="py-3 px-3 text-right space-x-1.5 whitespace-nowrap sticky right-0 bg-white group-hover:bg-slate-50 transition-colors shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.05)]">
+                      <td className="py-3 px-3 text-right space-x-1.5 whitespace-nowrap sticky right-0 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 transition-colors shadow-[-6px_0_10px_-4px_rgba(0,0,0,0.05)]">
                         <button
                           onClick={() => handleOpenEditModal(u)}
-                          className="p-1.5 rounded-xl text-slate-600 hover:text-unalm-700 hover:bg-slate-200 border border-slate-200 transition-colors cursor-pointer"
+                          className="p-1.5 rounded-xl bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 hover:border-sky-600 transition-all duration-150 hover:-translate-y-[1px] active:scale-95 cursor-pointer"
                           title="Editar datos de usuario"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleOpenPasswordModal(u)}
-                          className="p-1.5 rounded-xl text-slate-600 hover:text-amber-600 hover:bg-amber-50 border border-slate-200 transition-colors cursor-pointer"
+                          className="p-1.5 rounded-xl bg-amber-50 hover:bg-amber-500 text-amber-700 hover:text-white border border-amber-200 hover:border-amber-500 transition-all duration-150 hover:-translate-y-[1px] active:scale-95 cursor-pointer"
                           title="Restablecer contraseña"
                         >
                           <KeyRound className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleToggleUserStatus(u)}
-                          className={`p-1.5 rounded-xl border border-slate-200 transition-colors cursor-pointer ${
+                          className={`p-1.5 rounded-xl border transition-all duration-150 hover:-translate-y-[1px] active:scale-95 cursor-pointer ${
                             u.estado === 'ACTIVO'
-                              ? 'text-slate-400 hover:text-red-600 hover:bg-red-50 hover:border-red-200'
-                              : 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 hover:border-emerald-200'
+                              ? 'bg-orange-50 text-orange-600 border-orange-200 hover:bg-orange-500 hover:text-white hover:border-orange-500'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-600 hover:text-white hover:border-emerald-600'
                           }`}
                           title={u.estado === 'ACTIVO' ? 'Desactivar usuario' : 'Activar usuario'}
                         >
@@ -685,10 +751,10 @@ export const AdminUsersPage: React.FC = () => {
                         </button>
                         <button
                           onClick={() => handleOpenDeleteModal(u)}
-                          className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 hover:border-rose-200 transition-colors cursor-pointer"
+                          className="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 transition-all duration-150 hover:-translate-y-[1px] active:scale-95 cursor-pointer"
                           title="Eliminar usuario definitivamente de la base de datos"
                         >
-                          <Trash2 className="w-3.5 h-3.5 text-rose-500 hover:text-rose-600" />
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </td>
                     </tr>
@@ -779,6 +845,14 @@ export const AdminUsersPage: React.FC = () => {
                         );
                       });
                     })()}
+                    {u.puedeDerivarArea && (
+                      <span
+                        className="inline-flex items-center px-2 py-0.5 rounded-md text-[9px] font-black bg-indigo-50 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700"
+                        title="Permiso Especial: Puede derivar tickets dentro de su área de especialidad"
+                      >
+                        ⇄ Deriva en su Área
+                      </span>
+                    )}
                     {isTech && (
                       <button
                         onClick={() => {
@@ -824,6 +898,21 @@ export const AdminUsersPage: React.FC = () => {
                         {u.telefono || '—'} {u.anexo ? `(Anx: ${u.anexo})` : ''}
                       </span>
                     </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-400 text-[11px] shrink-0">Registro A.D. / Sist.:</span>
+                      <span className="text-[11px] font-medium text-slate-700">
+                        {(u.fechaRegistroAd || u.creadoEn)
+                          ? `${new Date(u.fechaRegistroAd || u.creadoEn).toLocaleDateString('es-PE')} (${u.fechaRegistroAd ? 'A.D.' : 'Sistema'})`
+                          : '—'}
+                      </span>
+                    </div>
+                    {u.editadoManualAdmin && (
+                      <div className="flex items-center justify-end">
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          Editado Admin (Protegido)
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-100">
@@ -1112,6 +1201,26 @@ export const AdminUsersPage: React.FC = () => {
             </div>
           </div>
 
+          {/* Permiso Especial: Derivación dentro de su área de especialidad */}
+          <div className="p-3.5 bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 rounded-2xl">
+            <label className="flex items-start space-x-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={formPuedeDerivarArea}
+                onChange={(e) => setFormPuedeDerivarArea(e.target.checked)}
+                className="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500 h-4 w-4 border-slate-300 shrink-0"
+              />
+              <div className="space-y-0.5">
+                <span className="text-xs font-extrabold text-indigo-950 dark:text-indigo-200 block">
+                  Permiso Especial: Derivar Tickets dentro de su Área de Especialidad
+                </span>
+                <p className="text-[11px] text-indigo-800/80 dark:text-indigo-300/80 leading-snug">
+                  Permite a este especialista (ej. Especialista en Desarrollo, Redes o Soporte) derivar tickets que atiende hacia <strong>otros especialistas de su misma especialidad</strong>.
+                </p>
+              </div>
+            </label>
+          </div>
+
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">Contraseña Inicial *</label>
             <input
@@ -1365,6 +1474,26 @@ export const AdminUsersPage: React.FC = () => {
                   );
                 })}
               </div>
+            </div>
+
+            {/* Permiso Especial: Derivación dentro de su área de especialidad */}
+            <div className="p-3.5 bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 rounded-2xl">
+              <label className="flex items-start space-x-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formPuedeDerivarArea}
+                  onChange={(e) => setFormPuedeDerivarArea(e.target.checked)}
+                  className="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500 h-4 w-4 border-slate-300 shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <span className="text-xs font-extrabold text-indigo-950 dark:text-indigo-200 block">
+                    Permiso Especial: Derivar Tickets dentro de su Área de Especialidad
+                  </span>
+                  <p className="text-[11px] text-indigo-800/80 dark:text-indigo-300/80 leading-snug">
+                    Autoriza a este especialista (ej. Especialista en Desarrollo, Redes o Soporte) a reasignar o derivar tickets <strong>únicamente a colegas de su misma especialidad</strong>.
+                  </p>
+                </div>
+              </label>
             </div>
 
             <div>
@@ -1678,6 +1807,19 @@ export const AdminUsersPage: React.FC = () => {
           </div>
         </div>
       </Modal>
+
+      {/* Modal: Control de Acceso Masivo e Individual al Generador EE.TT. / TDR (Solo Admin General) */}
+      {isSuperAdmin && (
+        <Modal
+          isOpen={isEettAccessModalOpen}
+          onClose={() => setIsEettAccessModalOpen(false)}
+          title="Control de Acceso — Generador Inteligente EE.TT. / TDR"
+          subtitle="Asigna permisos masivamente por rol o busca usuarios específicos para habilitar/revocar su acceso."
+          maxWidth="5xl"
+        >
+          <EettAccessControlPanel />
+        </Modal>
+      )}
     </div>
   );
 };

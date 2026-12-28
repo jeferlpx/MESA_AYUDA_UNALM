@@ -58,12 +58,19 @@ export function createRateLimiter(options: RateLimiterOptions) {
 
 export const loginRateLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
-  max: 15,
+  max: 12,
   keyGenerator: (req) => {
     const ident = String(req.body?.email || req.body?.username || req.body?.identifier || '').toLowerCase().trim().slice(0, 80);
     return `login:${req.ip || 'unknown'}:${ident}`;
   },
   message: 'Demasiados intentos fallidos de inicio de sesión. Por seguridad, espere 15 minutos antes de volver a intentar.',
+});
+
+export const loginIpRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  keyGenerator: (req) => `login_ip:${req.ip || 'unknown'}`,
+  message: 'Límite de intentos desde su dirección IP excedido temporalmente. Espere unos minutos.',
 });
 
 export const registerRateLimiter = createRateLimiter({

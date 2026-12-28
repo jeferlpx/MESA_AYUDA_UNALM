@@ -9,11 +9,14 @@ import { SatisfactionSurveyModal } from '../components/SatisfactionSurveyModal';
 import { TechnicianProfileModal } from '../components/TechnicianProfileModal';
 import { ServiceRequestModal } from '../components/ServiceRequestModal';
 import { WorkOrderModal } from '../components/WorkOrderModal';
-import { getServiceIconComponent } from '../components/SvgIconPicker';
+import { ServiceIconAvatar, getServiceIconStyle, getBannerGradientClass } from '../components/SvgIconPicker';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import { ServiceCatalogSkeleton, TicketListSkeleton } from '../components/Skeleton';
 import { SearchableDependenciaSelect } from '../components/SearchableDependenciaSelect';
+import { PaginationControls } from '../components/PaginationControls';
+import { MultiInventoryInput } from '../components/MultiInventoryInput';
+import { parseInventoryCodes } from '../utils/inventoryCodes';
 import { validatePeruvianPhone, handlePhoneInputChange } from '../utils/phoneValidator';
 
 import {
@@ -167,6 +170,8 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
   const [activeCatalogModule, setActiveCatalogModule] = useState<'ALL' | 'OTIC' | 'SERVICIOS_GENERALES'>('OTIC');
   const [activeTicketModule, setActiveTicketModule] = useState<'ALL' | 'OTIC' | 'SERVICIOS_GENERALES'>('ALL');
   const [ticketStatusFilter, setTicketStatusFilter] = useState<'ALL' | 'REPORTADO' | 'OBSERVADO' | 'ASIGNADO' | 'RESUELTO'>('ALL');
+  const [myTicketsPage, setMyTicketsPage] = useState<number>(1);
+  const myTicketsPerPage = 10;
 
   // Modal State for Required Contact Check before Ticket Creation
   const [isRequireContactModalOpen, setIsRequireContactModalOpen] = useState(false);
@@ -304,12 +309,25 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
     return list.filter((item) => item.toLowerCase().includes(q));
   }, [selectedCategory, titulo]);
 
+  const [bannerConfig, setBannerConfig] = useState<{
+    mode: 'gradient' | 'image';
+    gradient: string;
+    imageUrl: string;
+    overlayOpacity: number;
+  }>({
+    mode: 'gradient',
+    gradient: 'unalm-modern',
+    imageUrl: '',
+    overlayOpacity: 55,
+  });
+
   const loadData = async () => {
     try {
       setLoading(true);
-      const [catRes, tickRes] = await Promise.all([
+      const [catRes, tickRes, bannerRes] = await Promise.all([
         api.getCategories(),
         api.getTickets(),
+        api.getCatalogBannerConfig().catch(() => ({ success: false })),
       ]);
       if (catRes.success) {
         const sorted = (catRes.data || []).sort((a: ServiceCategory, b: ServiceCategory) => (a.orden ?? 0) - (b.orden ?? 0));
@@ -317,6 +335,14 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
       }
       if (tickRes.success) {
         setMyTickets(tickRes.data || []);
+      }
+      if (bannerRes && (bannerRes as any).success && (bannerRes as any).data) {
+        setBannerConfig({
+          mode: (bannerRes as any).data.mode === 'image' ? 'image' : 'gradient',
+          gradient: (bannerRes as any).data.gradient || 'unalm-modern',
+          imageUrl: (bannerRes as any).data.imageUrl || '',
+          overlayOpacity: Number((bannerRes as any).data.overlayOpacity || 55),
+        });
       }
     } catch (err) {
       console.error(err);
@@ -476,7 +502,10 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
       }
       if (esEquipo) {
         formData.append('esEquipo', 'true');
-        if (numeroInventario.trim()) {
+        const parsed = parseInventoryCodes(numeroInventario);
+        if (parsed.length > 0) {
+          formData.append('numeroInventario', parsed.join(', '));
+        } else if (numeroInventario.trim()) {
           formData.append('numeroInventario', numeroInventario.trim());
         }
       }
@@ -661,6 +690,17 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
     return matchesModule && matchesStatus;
   });
 
+  useEffect(() => {
+    setMyTicketsPage(1);
+  }, [activeTicketModule, ticketStatusFilter, myTickets.length]);
+
+  const myTicketsTotalPages = Math.max(1, Math.ceil(filteredTickets.length / myTicketsPerPage));
+  const paginatedMyTickets = useMemo(() => {
+    const safePage = Math.min(myTicketsPage, myTicketsTotalPages);
+    const start = (safePage - 1) * myTicketsPerPage;
+    return filteredTickets.slice(start, start + myTicketsPerPage);
+  }, [filteredTickets, myTicketsPage, myTicketsTotalPages]);
+
   // Contadores por estado
   const countReportados = myTickets.filter((t) => (activeTicketModule === 'ALL' || t.modulo === activeTicketModule) && t.estado === 'REPORTADO').length;
   const countObservados = myTickets.filter((t) => (activeTicketModule === 'ALL' || t.modulo === activeTicketModule) && t.estado === 'OBSERVADO').length;
@@ -682,29 +722,51 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
          SECCIÓN 1: CATÁLOGO DE SERVICIOS
          ========================================================================= */}
       {showCatalogSection && (
-        <div className="space-y-6 w-full">
-          {/* Institutional Banner */}
-          <div className="bg-gradient-to-r from-unalm-700 via-slate-800 to-amber-800 rounded-2xl sm:rounded-3xl p-5 sm:p-8 text-white shadow-xl relative overflow-hidden w-full">
-            <div className="max-w-3xl relative z-10">
-              <span className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-amber-300 bg-black/30 px-3 py-1 rounded-full inline-block mb-3 border border-amber-300/30">
-                Soporte de servicios tecnológicos y servicios generales y mantenimiento
-              </span>
-              <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight leading-snug">
-                ¿En qué servicio o requerimiento podemos ayudarte hoy?
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-300 mt-2 font-medium">
-                Selecciona la categoría correspondiente para registrar una incidencia o solicitar un servicio oficial.
-              </p>
+        <div className="space-y-4 w-full">
+          {/* Banner compacto y personalizable (Degradado o Imagen de Fondo) */}
+          <div
+            className={`rounded-2xl px-4 py-4 sm:px-6 sm:py-5 text-white shadow-lg relative overflow-hidden w-full ${
+              bannerConfig.mode === 'image' && bannerConfig.imageUrl
+                ? 'bg-slate-900'
+                : getBannerGradientClass(bannerConfig.gradient)
+            }`}
+          >
+            {bannerConfig.mode === 'image' && bannerConfig.imageUrl && (
+              <>
+                <img
+                  src={bannerConfig.imageUrl}
+                  alt="Fondo institucional"
+                  className="absolute inset-0 w-full h-full object-cover"
+                />
+                <div
+                  className="absolute inset-0 bg-slate-950"
+                  style={{ opacity: bannerConfig.overlayOpacity / 100 }}
+                />
+              </>
+            )}
 
-              {/* Quick Search */}
-              <div className="mt-5 sm:mt-6 relative w-full">
-                <Search className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+            <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-200 bg-black/25 px-2.5 py-0.5 rounded-full inline-block mb-1.5 border border-amber-200/30">
+                  Soporte de servicios tecnológicos y servicios generales y mantenimiento
+                </span>
+                <h1 className="text-lg sm:text-2xl font-extrabold tracking-tight leading-tight">
+                  ¿En qué servicio o requerimiento podemos ayudarte hoy?
+                </h1>
+                <p className="text-[11px] sm:text-xs text-white/85 mt-0.5 font-medium">
+                  Selecciona la categoría correspondiente para registrar una incidencia o solicitar un servicio oficial.
+                </p>
+              </div>
+
+              {/* Buscador compacto en la misma banda en pantallas grandes */}
+              <div className="relative w-full lg:w-[410px] shrink-0">
+                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar servicio (Ej: Wi-Fi, Electricidad, Gasfitería, Correo, SIRA, Pintura, Climatización)..."
-                  className="w-full pl-12 pr-4 py-3 sm:py-3.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 rounded-2xl shadow-lg border border-transparent dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-300 text-xs sm:text-sm font-medium transition-colors"
+                  placeholder="Buscar servicio (Wi-Fi, Electricidad, Correo, SIRA...)"
+                  className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-900 text-slate-900 dark:text-white placeholder-slate-400 rounded-xl shadow-md border border-transparent dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-300 text-xs sm:text-sm font-medium transition-colors"
                 />
               </div>
             </div>
@@ -788,39 +850,43 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
                 <p className="font-bold">No se encontraron servicios con el término de búsqueda ingresado.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {filteredCategories.map((cat) => {
-                  const IconComp = getServiceIconComponent(cat.icono);
                   const isSG = cat.modulo === 'SERVICIOS_GENERALES';
+                  const { gradient, accentHex } = getServiceIconStyle(cat.icono, isSG);
                   return (
                     <button
                       key={cat.id}
                       onClick={() => handleOpenCategoryModal(cat)}
-                      className="flex flex-col text-left p-6 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-xs card-hover-effect hover:border-unalm-500/80 dark:hover:border-emerald-500/60 group relative overflow-hidden cursor-pointer active:scale-[0.99]"
+                      className="flex flex-col text-left p-5 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-xs hover:shadow-lg hover:-translate-y-0.5 hover:border-slate-300 dark:hover:border-slate-600 transition-all duration-200 group relative overflow-hidden cursor-pointer active:scale-[0.99]"
                     >
-                      <div className="flex items-center justify-between w-full mb-3">
-                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-200 shadow-xs group-hover:scale-105 ${
-                          isSG
-                            ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 group-hover:bg-amber-600 group-hover:text-white'
-                            : 'bg-unalm-50 dark:bg-emerald-950/50 text-unalm-600 dark:text-emerald-400 group-hover:bg-unalm-600 group-hover:text-white'
-                        }`}>
-                          <IconComp className="w-6 h-6" />
+                      {/* Franja superior full-color sutil */}
+                      <div
+                        className={`absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${gradient} opacity-80 group-hover:opacity-100 transition-opacity`}
+                      />
+
+                      <div className="flex items-start justify-between w-full mb-3 gap-2">
+                        <div className="transition-transform duration-200 group-hover:scale-105">
+                          <ServiceIconAvatar icon={cat.icono} isSG={isSG} size="md" />
                         </div>
-                        <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-lg border ${
+                        <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border shrink-0 ${
                           isSG
                             ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800'
                             : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
                         }`}>
-                          {isSG ? '🏗️ Serv. Generales' : '💻 OTIC'}
+                          {isSG ? 'Serv. Generales' : 'OTIC'}
                         </span>
                       </div>
-                      <h3 className="font-extrabold text-slate-900 dark:text-white text-base group-hover:text-unalm-600 dark:group-hover:text-emerald-400 transition-colors">
+                      <h3 className="font-extrabold text-slate-900 dark:text-white text-[15px] leading-snug transition-colors">
                         {cat.nombre}
                       </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 line-clamp-2 leading-relaxed flex-1">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2 leading-relaxed flex-1">
                         {cat.descripcion}
                       </p>
-                      <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-bold text-unalm-600 dark:text-emerald-400 group-hover:text-unalm-700 dark:group-hover:text-emerald-300">
+                      <div
+                        className="mt-3.5 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-extrabold"
+                        style={{ color: accentHex }}
+                      >
                         <span>Registrar Requerimiento</span>
                         <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                       </div>
@@ -983,7 +1049,7 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
             </div>
           ) : (
             <div className="space-y-3">
-              {filteredTickets.map((ticket) => {
+              {paginatedMyTickets.map((ticket) => {
                 const isSG = ticket.modulo === 'SERVICIOS_GENERALES';
                 return (
                   <div
@@ -1026,6 +1092,7 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
                           <Clock className="w-3.5 h-3.5 text-slate-400" />
                           <span>
                             {new Date(ticket.fecha_apertura).toLocaleDateString('es-PE', {
+                              timeZone: 'America/Lima',
                               day: '2-digit',
                               month: '2-digit',
                               year: 'numeric',
@@ -1086,6 +1153,16 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
                   </div>
                 );
               })}
+
+              <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden shadow-2xs">
+                <PaginationControls
+                  currentPage={myTicketsPage}
+                  totalItems={filteredTickets.length}
+                  itemsPerPage={myTicketsPerPage}
+                  onPageChange={setMyTicketsPage}
+                  itemLabel="requerimientos"
+                />
+              </div>
             </div>
           )}
         </div>
@@ -1190,74 +1267,124 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
       {/* =========================================================================
          MODAL: REGISTRAR NUEVO REQUERIMIENTO
          ========================================================================= */}
-      {selectedCategory && (
+      {selectedCategory && (() => {
+        const isSelectedSG = selectedCategory.modulo === 'SERVICIOS_GENERALES';
+        const { gradient: selectedGradient } = getServiceIconStyle(selectedCategory.icono, isSelectedSG);
+        const urgencyOptions: Array<{
+          value: 'BAJA' | 'MEDIA' | 'ALTA' | 'CRITICA';
+          label: string;
+          desc: string;
+          activeCls: string;
+          dotCls: string;
+        }> = [
+          {
+            value: 'BAJA',
+            label: 'Baja',
+            desc: 'Programable',
+            activeCls: 'bg-sky-50 dark:bg-sky-950/50 border-sky-500 text-sky-900 dark:text-sky-200 ring-2 ring-sky-400/40 shadow-sm',
+            dotCls: 'bg-sky-500',
+          },
+          {
+            value: 'MEDIA',
+            label: 'Media',
+            desc: 'Parcial',
+            activeCls: 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-500 text-emerald-900 dark:text-emerald-200 ring-2 ring-emerald-400/40 shadow-sm',
+            dotCls: 'bg-emerald-500',
+          },
+          {
+            value: 'ALTA',
+            label: 'Alta',
+            desc: 'Urgente',
+            activeCls: 'bg-amber-50 dark:bg-amber-950/50 border-amber-500 text-amber-900 dark:text-amber-200 ring-2 ring-amber-400/40 shadow-sm',
+            dotCls: 'bg-amber-500',
+          },
+          {
+            value: 'CRITICA',
+            label: 'Crítica',
+            desc: 'Emergencia',
+            activeCls: 'bg-rose-50 dark:bg-rose-950/50 border-rose-500 text-rose-900 dark:text-rose-200 ring-2 ring-rose-400/40 shadow-sm',
+            dotCls: 'bg-rose-500',
+          },
+        ];
+
+        return (
         <Modal
           isOpen={isModalOpen}
           onClose={() => setIsModalOpen(false)}
-          title={`Crear Ticket: ${selectedCategory.nombre}`}
-          subtitle="Complete la información del requerimiento técnico"
-          maxWidth="xl"
+          title={selectedCategory.nombre}
+          subtitle={isSelectedSG ? 'Servicios Generales e Infraestructura • Nuevo Ticket' : 'Tecnologías de la Información (OTIC) • Nuevo Ticket'}
+          maxWidth="2xl"
+          accentBarClassName={`bg-gradient-to-r ${selectedGradient}`}
+          headerAccent={<ServiceIconAvatar icon={selectedCategory.icono} isSG={isSelectedSG} size="sm" />}
         >
           <form onSubmit={handleCreateTicket} className="space-y-4">
             {formError && (
-              <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl text-rose-800 dark:text-rose-300 text-xs font-bold flex items-center space-x-2">
+              <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl text-rose-800 dark:text-rose-300 text-xs font-bold flex items-center space-x-2 animate-soft-fade-up">
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
                 <span>{formError}</span>
               </div>
             )}
 
-            {/* Navegación rápida dentro del modal & Módulo Tag */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+            {/* Barra superior de contexto */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white flex items-center space-x-1.5 cursor-pointer py-1"
+                className="text-xs font-bold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white flex items-center space-x-1.5 cursor-pointer py-1 px-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
                 title="Regresar al catálogo sin enviar"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>← Volver al Catálogo</span>
+                <span>Volver al Catálogo</span>
               </button>
 
-              <div className="flex items-center space-x-2">
-                <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-lg border ${
-                  selectedCategory.modulo === 'SERVICIOS_GENERALES'
-                    ? 'bg-amber-50 text-amber-800 border-amber-200'
-                    : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                }`}>
-                  {selectedCategory.modulo === 'SERVICIOS_GENERALES' ? '🏗️ Servicios Generales' : '💻 Tecnologías de Información (OTIC)'}
-                </span>
+              <span className="text-xs text-slate-500 font-medium">
+                Solicitante:{' '}
+                <strong className="text-slate-800 dark:text-slate-200">
+                  {user?.nombres} {user?.apellidos}
+                </strong>
+              </span>
+            </div>
 
-                <span className="text-xs text-slate-500 font-semibold hidden sm:inline">
-                  Solicitante: <strong className="text-slate-800 dark:text-slate-200">{user?.nombres} {user?.apellidos}</strong>
-                </span>
+            {/* Nivel de Urgencia: Selector visual colorido */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                1. ¿Qué tan urgente es tu solicitud? *
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {urgencyOptions.map((opt) => {
+                  const isActive = urgencia === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setUrgencia(opt.value)}
+                      className={`p-2.5 rounded-2xl border text-left transition-all duration-150 cursor-pointer active:scale-[0.98] ${
+                        isActive
+                          ? opt.activeCls
+                          : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-center space-x-2">
+                        <span className={`w-2.5 h-2.5 rounded-full ${opt.dotCls} shrink-0`} />
+                        <span className="text-xs font-extrabold">{opt.label}</span>
+                      </div>
+                      <span className="text-[10px] opacity-80 block mt-0.5 pl-4.5">
+                        {opt.desc}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Nivel de Urgencia */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Nivel de Urgencia *
-              </label>
-              <select
-                value={urgencia}
-                onChange={(e) => setUrgencia(e.target.value as any)}
-                className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 focus:ring-2 focus:ring-unalm-500 focus:outline-none bg-white dark:bg-slate-900 shadow-2xs"
-              >
-                <option value="BAJA">Baja — Puede esperar atención programada</option>
-                <option value="MEDIA">Media — Afectación parcial de actividades</option>
-                <option value="ALTA">Alta — Afectación total de labores / Urgente</option>
-                <option value="CRITICA">Crítica — Emergencia operativa / Clases / Servidores</option>
-              </select>
-            </div>
-
-            {/* Descripción Detallada (Autoseleccionada y lista para escribir) */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Descripción Detallada del Requerimiento *
+            {/* Descripción Detallada */}
+            <div className="p-3.5 rounded-2xl bg-gradient-to-br from-emerald-50/50 to-slate-50/80 dark:from-emerald-950/20 dark:to-slate-900/60 border border-emerald-200/70 dark:border-slate-800 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-xs font-extrabold text-slate-800 dark:text-slate-200">
+                  2. Describe brevemente tu requerimiento *
                 </label>
-                <span className="text-[10px] text-unalm-700 dark:text-emerald-400 font-bold bg-unalm-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-unalm-200 dark:border-emerald-800/50">
-                  ✍️ Escriba aquí los detalles
+                <span className="text-[10px] text-slate-400 font-mono">
+                  {descripcion.length} car.
                 </span>
               </div>
               <textarea
@@ -1267,13 +1394,13 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
                 rows={4}
                 value={descripcion}
                 onChange={(e) => setDescripcion(e.target.value)}
-                placeholder="Describa con precisión la falla técnica, el problema o el requerimiento solicitado..."
-                className="w-full p-3.5 border border-slate-300 dark:border-slate-700 rounded-xl text-xs focus:ring-2 focus:ring-unalm-500 focus:outline-none font-medium text-slate-900 dark:text-white bg-white dark:bg-slate-900 placeholder-slate-400 dark:placeholder-slate-500 shadow-2xs"
+                placeholder="Cuéntanos con claridad qué ocurre o qué necesitas (ej: oficina, equipo, mensaje de error)..."
+                className="w-full p-3.5 border border-slate-300/90 dark:border-slate-700 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 focus:outline-none font-medium text-slate-900 dark:text-white bg-white dark:bg-slate-900 placeholder-slate-400 dark:placeholder-slate-500 shadow-2xs transition-all"
               />
             </div>
 
             {/* Checkbox: ¿Es un equipo o bien de la institución? */}
-            <div className="p-3 bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-2.5 transition-all">
+            <div className="p-3.5 bg-sky-50/40 dark:bg-slate-900/50 border border-sky-200/70 dark:border-slate-800 rounded-2xl space-y-2.5 transition-all">
               <label className="flex items-center space-x-2.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -1286,100 +1413,86 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
                   className="w-4 h-4 rounded text-unalm-600 focus:ring-unalm-500 border-slate-300 dark:border-slate-700 cursor-pointer accent-unalm-600"
                 />
                 <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center space-x-1.5">
-                  <Laptop className="w-3.5 h-3.5 text-unalm-600 dark:text-emerald-400" />
+                  <Laptop className="w-4 h-4 text-sky-600 dark:text-sky-400" />
                   <span>¿Es un equipo o bien de la institución?</span>
                   <span className="text-[10px] text-slate-500 dark:text-slate-400 font-normal hidden sm:inline">(PC, Laptop, Impresora, etc.)</span>
                 </span>
               </label>
 
-              {/* Cuadrito expandible para N° de Inventario del bien */}
               {esEquipo && (
-                <div className="pt-2 border-t border-slate-200 dark:border-slate-700/80 animate-in fade-in slide-in-from-top-1 duration-150">
+                <div className="pt-2.5 border-t border-sky-200/60 dark:border-slate-700/80 animate-soft-fade-up">
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-[11px] font-bold text-unalm-800 dark:text-emerald-400">
-                      N° de Inventario / Código Patrimonial del Bien *
+                      N° de Inventario / Códigos Patrimoniales *
                     </label>
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-                      Placa / Etiqueta patrimonial
+                      Uno o varios separados por espacio o coma
                     </span>
                   </div>
-                  <input
-                    type="text"
+                  <MultiInventoryInput
                     required={esEquipo}
                     value={numeroInventario}
-                    onChange={(e) => setNumeroInventario(e.target.value)}
-                    placeholder="Ej: 740895000012, PC-LAB-01, IMP-DIR-04..."
-                    className="w-full px-3 py-2 border border-unalm-300 dark:border-emerald-700/60 rounded-xl text-xs bg-white dark:bg-slate-900 focus:ring-2 focus:ring-unalm-500 focus:outline-none font-mono font-bold text-slate-900 dark:text-white shadow-2xs placeholder-slate-400"
+                    onChange={setNumeroInventario}
+                    accentColor="emerald"
                   />
                   <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 block">
-                    Ingrese el código que figura en el sticker o código patrimonial para llevar su historial de atenciones.
+                    Si ingresa varios códigos separados por espacios o comas, el sistema los registrará como bienes independientes automáticamente.
                   </span>
                 </div>
               )}
             </div>
 
             {/* Datos de Coordinación y Visita Técnica (Opcionales) */}
-            <div className="p-3.5 bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-2.5">
+            <div className="p-3.5 bg-indigo-50/35 dark:bg-slate-900/50 border border-indigo-200/60 dark:border-slate-800 rounded-2xl space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold text-slate-700 dark:text-slate-300 uppercase tracking-wider flex items-center space-x-1.5">
-                  <Phone className="w-3.5 h-3.5 text-unalm-600" />
-                  <span>Coordinación de Visita Técnica</span>
+                <span className="text-[11px] font-extrabold text-indigo-900 dark:text-indigo-300 uppercase tracking-wider flex items-center space-x-1.5">
+                  <Phone className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                  <span>3. Coordinación de Visita Técnica</span>
                 </span>
-                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-md">
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full">
                   Opcional
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                      Contacto de Referencia (N° Celular)
-                    </label>
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-                      Opcional
-                    </span>
-                  </div>
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Contacto de Referencia (N° Celular)
+                  </label>
                   <input
                     type="text"
                     value={contactoLocal}
                     onChange={(e) => setContactoLocal(e.target.value)}
-                    placeholder="Ej: 998 877 665 / Celular adicional"
-                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 focus:ring-2 focus:ring-unalm-500 focus:outline-none font-medium text-slate-900 dark:text-white shadow-2xs placeholder-slate-400"
+                    placeholder="Ej: 998 877 665"
+                    className="w-full px-3 py-2 border border-slate-300/90 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 focus:ring-2 focus:ring-indigo-500 focus:outline-none font-medium text-slate-900 dark:text-white shadow-2xs placeholder-slate-400 transition-all"
                   />
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 block">
-                    N° telefónico extra o alternativo de referencia para coordinar la visita.
-                  </span>
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                      Horario para que el Técnico se Acerque
-                    </label>
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
-                      Opcional
-                    </span>
-                  </div>
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Horario disponible en oficina
+                  </label>
                   <input
                     type="text"
                     value={horarioAcceso}
                     onChange={(e) => setHorarioAcceso(e.target.value)}
-                    placeholder="Ej: Lun-Vie 8:00 AM - 1:00 PM o Hoy desde 2:00 PM"
-                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 focus:ring-2 focus:ring-unalm-500 focus:outline-none font-medium text-slate-900 dark:text-white shadow-2xs placeholder-slate-400"
+                    placeholder="Ej: Mañanas / Hoy desde las 2:00 PM"
+                    className="w-full px-3 py-2 border border-slate-300/90 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-900 focus:ring-2 focus:ring-indigo-500 focus:outline-none font-medium text-slate-900 dark:text-white shadow-2xs placeholder-slate-400 transition-all"
                   />
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 block">
-                    Horario de disponibilidad en su oficina o ambiente para atender el caso.
-                  </span>
                 </div>
               </div>
             </div>
 
-            {/* Adjuntar Archivos o Evidencias con soporte hasta 25MB y Compresor Inteligente */}
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
-                Adjuntar Evidencias, Fotos o Documentos (Opcional)
-              </label>
+            {/* Adjuntar Archivos o Evidencias */}
+            <div className="p-3.5 bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 rounded-2xl space-y-1.5">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                  4. Adjuntar Evidencias o Fotos
+                </label>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-2 py-0.5 rounded-full">
+                  Opcional
+                </span>
+              </div>
               <FileUploader
                 files={files}
                 onFilesChange={setFiles}
@@ -1389,18 +1502,18 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
             </div>
 
             {/* Submit Buttons */}
-            <div className="pt-4 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-end space-x-2 sm:space-x-3 mt-6">
+            <div className="pt-3 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-end space-x-2.5">
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold rounded-xl transition-all cursor-pointer active:scale-95"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-6 py-2.5 bg-gradient-to-r from-unalm-600 to-unalm-700 hover:from-unalm-500 hover:to-unalm-600 text-white text-xs font-extrabold rounded-xl shadow-md shadow-emerald-950/20 transition-all flex items-center space-x-2 disabled:opacity-50 cursor-pointer active:scale-95"
+                className={`px-6 py-2.5 bg-gradient-to-r ${selectedGradient} hover:brightness-110 text-white text-xs font-extrabold rounded-xl shadow-md transition-all duration-150 flex items-center space-x-2 disabled:opacity-50 cursor-pointer active:scale-95`}
               >
                 {submitting ? (
                   <span>Emitiendo Ticket...</span>
@@ -1414,7 +1527,8 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
             </div>
           </form>
         </Modal>
-      )}
+        );
+      })()}
 
       {/* Success Notification Modal */}
       {isSuccessModalOpen && createdTicketInfo && (

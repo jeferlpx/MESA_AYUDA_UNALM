@@ -47,22 +47,6 @@ export const SG_PERSONNEL_SEEDS: SeedUser[] = [
     facultad: 'Facultad de Agronomía',
     telefono: '998877665',
   },
-  {
-    nombres: 'David',
-    apellidos: 'Mendoza (Técnico Redes)',
-    email: 'tecnico.redes@lamolina.edu.pe',
-    rolId: 3, // TECNICO
-    facultad: 'OTIC - Área de Redes y Telecomunicaciones',
-    telefono: '01-614-7800 Ext 103',
-  },
-  {
-    nombres: 'Marco',
-    apellidos: 'Valdivia (Esp. Electricidad)',
-    email: 'tecnico.electricidad@lamolina.edu.pe',
-    rolId: 7, // TECNICO_SG
-    facultad: 'Servicios Generales - Equipo de Electricidad',
-    telefono: '01-614-7800 Ext 202',
-  },
 
   // -------------------------------------------------------------
   // JEFATURA & COORDINACIONES DE SERVICIOS GENERALES

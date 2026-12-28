@@ -3,12 +3,22 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { UserModel } from '../models/user.model';
 import { env } from '../config/env';
-import { validateUnalmEmail, AuthenticatedRequest } from '../middlewares/auth.middleware';
+import { validateUnalmEmail, AuthenticatedRequest, clearUserPresenceCache } from '../middlewares/auth.middleware';
 import { UserTokenPayload } from '../types';
 import { validatePeruvianPhone } from '../utils/phoneValidator';
+import { generateAntiBotChallenge, verifyAntiBotChallenge } from '../utils/antiBot';
+import {
+  ALLOWED_CONDICIONES_AD,
+  validatePeruvianDni,
+  validateFullName,
+  validateStrictEmail,
+  validateAnexo,
+  hasDangerousPayload,
+} from '../utils/inputValidators';
 import { LdapService } from '../services/ldap.service';
 import { dbPool } from '../config/db';
 import { EmailService } from '../services/email.service';
+import { LoginSecurityService } from '../services/login-security.service';
 
 export class AuthController {
   static async login(req: Request, res: Response) {
@@ -30,8 +40,24 @@ export class AuthController {
         });
       }
 
+      const clientIp = req.ip || 'unknown';
+      const userAgent = String(req.headers['user-agent'] || '');
+      const preCheck = await LoginSecurityService.checkLockout(emailOrIdentifier, clientIp, userAgent);
+      if (preCheck.blocked) {
+        return res.status(429).json({ success: false, message: preCheck.message });
+      }
+
       const user = await UserModel.findByEmail(emailOrIdentifier);
       if (!user || !user.password_hash) {
+        const lockRes = await LoginSecurityService.recordFailedAttempt(
+          emailOrIdentifier,
+          clientIp,
+          userAgent,
+          'Usuario no encontrado o cuenta sin contraseña local'
+        );
+        if (lockRes.blocked) {
+          return res.status(429).json({ success: false, message: lockRes.message });
+        }
         return res.status(401).json({
           success: false,
           message: 'Credenciales inválidas. Verifique su correo institucional o contraseña.',
@@ -48,13 +74,23 @@ export class AuthController {
       const isPasswordValid = await bcrypt.compare(String(password), user.password_hash);
 
       if (!isPasswordValid) {
+        const lockRes = await LoginSecurityService.recordFailedAttempt(
+          emailOrIdentifier,
+          clientIp,
+          userAgent,
+          'Contraseña local incorrecta'
+        );
+        if (lockRes.blocked) {
+          return res.status(429).json({ success: false, message: lockRes.message });
+        }
         return res.status(401).json({
           success: false,
           message: 'Credenciales inválidas. Verifique su correo institucional o contraseña.',
         });
       }
 
-      // Actualizar timestamp de último acceso
+      // Actualizar timestamp de último acceso y limpiar intentos fallidos previos
+      await LoginSecurityService.recordSuccessfulLogin(emailOrIdentifier, clientIp);
       await UserModel.updateLastLogin(user.id);
 
       const payload: UserTokenPayload = {
@@ -68,6 +104,7 @@ export class AuthController {
         roles_ids: user.roles_ids || [user.rol_id],
         facultad_dependencia: user.facultad_dependencia,
         cargo: user.cargo,
+        puede_derivar_area: Boolean(user.puede_derivar_area),
       };
 
       const token = jwt.sign(payload, env.JWT_SECRET, {
@@ -96,6 +133,7 @@ export class AuthController {
             temaPreferido: user.tema_preferido === 'dark' ? 'dark' : 'light',
             debeCambiarPassword: Boolean(user.debe_cambiar_password),
             correoPendiente: Boolean(user.correo_pendiente),
+            puedeDerivarArea: Boolean(user.puede_derivar_area),
           },
         },
       });
@@ -121,6 +159,13 @@ export class AuthController {
           success: false,
           message: 'Debe ingresar su usuario de red institucional o correo (@lamolina.edu.pe) y contraseña',
         });
+      }
+
+      const clientIp = req.ip || 'unknown';
+      const userAgent = String(req.headers['user-agent'] || '');
+      const preCheck = await LoginSecurityService.checkLockout(username, clientIp, userAgent);
+      if (preCheck.blocked) {
+        return res.status(429).json({ success: false, message: preCheck.message });
       }
 
       // =========================================================================
@@ -165,8 +210,14 @@ export class AuthController {
           user = await UserModel.findById(newUserId);
           if (user) {
             await dbPool.query(
-              `UPDATE usuarios SET debe_cambiar_password = 0, correo_pendiente = 0, estado = 'ACTIVO' WHERE id = ?`,
-              [user.id]
+              `UPDATE usuarios
+               SET debe_cambiar_password = 0,
+                   correo_pendiente = 0,
+                   estado = 'ACTIVO',
+                   ad_username = COALESCE(ad_username, ?),
+                   fecha_registro_ad = COALESCE(fecha_registro_ad, ?)
+               WHERE id = ?`,
+              [ldapUser.username || null, ldapUser.whenCreated || null, user.id]
             );
           }
         } else {
@@ -177,50 +228,78 @@ export class AuthController {
             });
           }
 
-          // Si el usuario tenía un correo provisional o previo, limpiar posible duplicado huérfano sin tickets
-          if (user.email.toLowerCase().trim() !== officialEmail) {
+          const isAdminProtected = Boolean((user as any).editado_manual_admin);
+          const adUsername = (ldapUser.username || '').toLowerCase().trim() || null;
+          const whenCreated = ldapUser.whenCreated || null;
+
+          if (isAdminProtected) {
+            // Cuenta editada manualmente por Admin General: respetar correo y datos corregidos
             await dbPool.query(
-              `DELETE FROM usuarios 
-               WHERE email = ? AND id != ? 
-                 AND id NOT IN (SELECT DISTINCT solicitante_id FROM tickets) 
-                 AND id NOT IN (SELECT DISTINCT tecnico_id FROM tickets WHERE tecnico_id IS NOT NULL)`,
+              `UPDATE usuarios
+               SET password_hash = ?,
+                   ad_username = COALESCE(ad_username, ?),
+                   fecha_registro_ad = COALESCE(fecha_registro_ad, ?),
+                   debe_cambiar_password = 0,
+                   estado = 'ACTIVO'
+               WHERE id = ?`,
+              [newPasswordHash, adUsername, whenCreated, user.id]
+            );
+          } else {
+            // Si el usuario tenía un correo provisional o previo, limpiar posible duplicado huérfano sin tickets
+            if (user.email.toLowerCase().trim() !== officialEmail) {
+              await dbPool.query(
+                `DELETE FROM usuarios 
+                 WHERE email = ? AND id != ? 
+                   AND id NOT IN (SELECT DISTINCT solicitante_id FROM tickets) 
+                   AND id NOT IN (SELECT DISTINCT tecnico_id FROM tickets WHERE tecnico_id IS NOT NULL)`,
+                [officialEmail, user.id]
+              );
+            }
+
+            const [conflictRows] = await dbPool.query<any[]>(
+              `SELECT id FROM usuarios WHERE email = ? AND id != ? LIMIT 1`,
               [officialEmail, user.id]
             );
+            const targetEmail = conflictRows.length > 0 ? user.email : officialEmail;
+
+            // Perfeccionar sincronización: Prevalece el usuario de AD, se sincroniza la contraseña cambiada,
+            // se sobreescribe el correo oficial y SE PRESERVAN TODOS SUS ROLES, TICKETS Y TRAZABILIDAD
+            const chosenDependencia =
+              ldapUser.facultadDependencia && ldapUser.facultadDependencia !== 'Comunidad Universitaria UNALM'
+                ? ldapUser.facultadDependencia
+                : (user.facultad_dependencia || ldapUser.facultadDependencia || 'Comunidad Universitaria UNALM');
+
+            await dbPool.query(
+              `UPDATE usuarios 
+               SET email = ?,
+                   password_hash = ?,
+                   nombres = ?,
+                   apellidos = ?,
+                   facultad_dependencia = ?,
+                   cargo = ?, 
+                   telefono = COALESCE(?, telefono),
+                   anexo = COALESCE(?, anexo),
+                   ad_username = COALESCE(ad_username, ?),
+                   fecha_registro_ad = COALESCE(fecha_registro_ad, ?),
+                   debe_cambiar_password = 0,
+                   correo_pendiente = 0,
+                   estado = 'ACTIVO'
+               WHERE id = ?`,
+              [
+                targetEmail,
+                newPasswordHash,
+                ldapUser.nombres,
+                ldapUser.apellidos,
+                chosenDependencia,
+                ldapUser.cargo || user.cargo,
+                ldapUser.telefono,
+                ldapUser.anexo,
+                adUsername,
+                whenCreated,
+                user.id,
+              ]
+            );
           }
-
-          // Perfeccionar sincronización: Prevalece el usuario de AD, se sincroniza la contraseña cambiada,
-          // se sobreescribe el correo oficial y SE PRESERVAN TODOS SUS ROLES, TICKETS Y TRAZABILIDAD
-          const chosenDependencia =
-            ldapUser.facultadDependencia && ldapUser.facultadDependencia !== 'Comunidad Universitaria UNALM'
-              ? ldapUser.facultadDependencia
-              : (user.facultad_dependencia || ldapUser.facultadDependencia || 'Comunidad Universitaria UNALM');
-
-          await dbPool.query(
-            `UPDATE usuarios 
-             SET email = ?,
-                 password_hash = ?,
-                 nombres = ?,
-                 apellidos = ?,
-                 facultad_dependencia = ?,
-                 cargo = ?, 
-                 telefono = COALESCE(?, telefono),
-                 anexo = COALESCE(?, anexo),
-                 debe_cambiar_password = 0,
-                 correo_pendiente = 0,
-                 estado = 'ACTIVO'
-             WHERE id = ?`,
-            [
-              officialEmail,
-              newPasswordHash,
-              ldapUser.nombres,
-              ldapUser.apellidos,
-              chosenDependencia,
-              ldapUser.cargo || user.cargo,
-              ldapUser.telefono,
-              ldapUser.anexo,
-              user.id,
-            ]
-          );
 
           const updatedUser = await UserModel.findById(user.id);
           if (updatedUser) user = updatedUser;
@@ -245,11 +324,14 @@ export class AuthController {
           roles_ids: user.roles_ids || [user.rol_id],
           facultad_dependencia: user.facultad_dependencia,
           cargo: user.cargo,
+          puede_derivar_area: Boolean(user.puede_derivar_area),
         };
 
         const token = jwt.sign(payload, env.JWT_SECRET, {
           expiresIn: (env.JWT_EXPIRES_IN || '8h') as any,
         });
+
+        await LoginSecurityService.recordSuccessfulLogin(username, clientIp);
 
         return res.json({
           success: true,
@@ -274,6 +356,7 @@ export class AuthController {
               temaPreferido: user.tema_preferido === 'dark' ? 'dark' : 'light',
               debeCambiarPassword: false,
               correoPendiente: false,
+              puedeDerivarArea: Boolean(user.puede_derivar_area),
             },
           },
         });
@@ -295,6 +378,7 @@ export class AuthController {
             });
           }
 
+          await LoginSecurityService.recordSuccessfulLogin(username, clientIp);
           await UserModel.updateLastLogin(localCandidate.id);
           const payload: UserTokenPayload = {
             id: localCandidate.id,
@@ -307,6 +391,7 @@ export class AuthController {
             roles_ids: localCandidate.roles_ids || [localCandidate.rol_id],
             facultad_dependencia: localCandidate.facultad_dependencia,
             cargo: localCandidate.cargo,
+            puede_derivar_area: Boolean(localCandidate.puede_derivar_area),
           };
 
           const token = jwt.sign(payload, env.JWT_SECRET, {
@@ -336,6 +421,7 @@ export class AuthController {
                 temaPreferido: localCandidate.tema_preferido === 'dark' ? 'dark' : 'light',
                 debeCambiarPassword: Boolean(localCandidate.debe_cambiar_password),
                 correoPendiente: Boolean(localCandidate.correo_pendiente),
+                puedeDerivarArea: Boolean(localCandidate.puede_derivar_area),
               },
             },
           });
@@ -343,6 +429,15 @@ export class AuthController {
       }
 
       // Si no autenticó en Directorio Activo ni en la base de datos local
+      const lockRes = await LoginSecurityService.recordFailedAttempt(
+        username,
+        clientIp,
+        userAgent,
+        ldapSuccess ? 'Falló validación local tras AD' : 'Falló autenticación Active Directory (AD) y cuenta local'
+      );
+      if (lockRes.blocked) {
+        return res.status(429).json({ success: false, message: lockRes.message });
+      }
       return res.status(401).json({
         success: false,
         message: 'Credenciales inválidas. Verifique su usuario institucional o contraseña.',
@@ -581,6 +676,33 @@ export class AuthController {
         });
       }
 
+      if (hasDangerousPayload(String(nombres)) || hasDangerousPayload(String(apellidos || ''))) {
+        return res.status(400).json({
+          success: false,
+          message: 'Los nombres o apellidos contienen caracteres no permitidos.',
+        });
+      }
+
+      const anexoVal = validateAnexo(anexo);
+      if (!anexoVal.isValid) {
+        return res.status(400).json({
+          success: false,
+          message: anexoVal.error || 'Anexo telefónico no válido.',
+        });
+      }
+
+      // Validar que facultadDependencia pertenezca al catálogo oficial activo
+      const [depRowsReg] = await dbPool.query<any[]>(
+        `SELECT nombre FROM dependencias_unalm WHERE nombre = ? AND activo = 1 LIMIT 1`,
+        [String(facultadDependencia).trim()]
+      );
+      if (!depRowsReg || depRowsReg.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'La facultad, dependencia o unidad orgánica seleccionada no pertenece al catálogo oficial vigente.',
+        });
+      }
+
       if (!apellidos) {
         apellidos = '-';
       }
@@ -637,6 +759,21 @@ export class AuthController {
     }
   }
 
+  static async getRegistroChallenge(_req: Request, res: Response) {
+    try {
+      const challenge = generateAntiBotChallenge();
+      return res.json({
+        success: true,
+        data: challenge,
+      });
+    } catch (error: any) {
+      return res.status(500).json({
+        success: false,
+        message: 'No se pudo generar el reto de verificación de seguridad.',
+      });
+    }
+  }
+
   static async solicitarCuenta(req: Request, res: Response) {
     try {
       const {
@@ -647,65 +784,131 @@ export class AuthController {
         facultadDependencia,
         celular,
         anexo,
+        challengeToken,
+        challengeAnswer,
+        hp,
       } = req.body;
 
-      if (!nombreCompleto || !nombreCompleto.trim()) {
-        return res.status(400).json({ success: false, message: 'El nombre y apellidos completos es obligatorio' });
+      // 0. Verificación Anti-Bot (Honeypot + HMAC Challenge + Tiempo Mínimo + Nonce de un solo uso)
+      const antiBotResult = verifyAntiBotChallenge({
+        challengeToken,
+        challengeAnswer,
+        honeypot: hp,
+      });
+      if (!antiBotResult.valid) {
+        return res.status(403).json({
+          success: false,
+          message: antiBotResult.error || 'Verificación anti-bot fallida.',
+        });
       }
 
-      if (!dni || !/^\d{8}$/.test(dni.trim())) {
-        return res.status(400).json({ success: false, message: 'El DNI debe tener exactamente 8 dígitos numéricos' });
+      // 1. Validación estricta de Nombres y Apellidos (previene XSS / HTML / SQL / consola)
+      const nameVal = validateFullName(nombreCompleto);
+      if (!nameVal.isValid) {
+        return res.status(400).json({ success: false, message: nameVal.error });
       }
 
-      if (!condicion || !condicion.trim()) {
-        return res.status(400).json({ success: false, message: 'La condición de contrato o vinculación es obligatoria' });
+      // 2. Validación estricta de DNI peruano (8 dígitos reales, descarta 12345678 / repetidos)
+      const dniVal = validatePeruvianDni(dni);
+      if (!dniVal.isValid) {
+        return res.status(400).json({ success: false, message: dniVal.error });
       }
 
-      if (!email || !email.trim() || !email.includes('@')) {
-        return res.status(400).json({ success: false, message: 'Debe ingresar un correo válido de contacto o institucional' });
+      // 3. Validación contra lista blanca oficial de Condición de Contrato / Vínculo
+      const cleanCondicion = typeof condicion === 'string' ? condicion.trim() : '';
+      if (!cleanCondicion || !ALLOWED_CONDICIONES_AD.has(cleanCondicion)) {
+        return res.status(400).json({
+          success: false,
+          message: 'La condición de contrato o vínculo seleccionada no es válida.',
+        });
       }
 
-      if (!facultadDependencia || !facultadDependencia.trim()) {
-        return res.status(400).json({ success: false, message: 'La facultad, dependencia o unidad orgánica es obligatoria' });
+      // 4. Validación estricta de correo electrónico
+      const emailVal = validateStrictEmail(email);
+      if (!emailVal.isValid) {
+        return res.status(400).json({ success: false, message: emailVal.error });
       }
 
-      if (!celular || !celular.trim()) {
-        return res.status(400).json({ success: false, message: 'El número de celular es obligatorio para el contacto' });
+      // 5. Validación de Facultad / Dependencia contra el catálogo oficial en BD (dependencias_unalm)
+      const cleanDependencia = typeof facultadDependencia === 'string' ? facultadDependencia.trim() : '';
+      if (!cleanDependencia || hasDangerousPayload(cleanDependencia)) {
+        return res.status(400).json({
+          success: false,
+          message: 'La facultad, dependencia o unidad orgánica es obligatoria.',
+        });
       }
 
-      const cleanCelular = celular.replace(/\D/g, '');
-      if (cleanCelular.length < 9) {
-        return res.status(400).json({ success: false, message: 'El número de celular debe tener 9 dígitos' });
+      const [depRows] = await dbPool.query<any[]>(
+        `SELECT nombre FROM dependencias_unalm WHERE nombre = ? AND activo = 1 LIMIT 1`,
+        [cleanDependencia]
+      );
+      if (!depRows || depRows.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'La facultad, dependencia o unidad orgánica indicada no existe en el organigrama oficial vigente.',
+        });
+      }
+      const officialDependencia = depRows[0].nombre as string;
+
+      // 6. Validación real de número de celular peruano (MTC/Osiptel: 9 dígitos, inicia en 9, sin secuencias ficticias)
+      const phoneVal = validatePeruvianPhone(typeof celular === 'string' ? celular : String(celular || ''), true);
+      if (!phoneVal.isValid) {
+        return res.status(400).json({
+          success: false,
+          message: `Número de celular no válido: ${phoneVal.error}`,
+        });
       }
 
-      // 1. Guardar registro en base de datos para trazabilidad
+      // 7. Validación de Anexo Telefónico
+      const anexoVal = validateAnexo(anexo);
+      if (!anexoVal.isValid) {
+        return res.status(400).json({ success: false, message: anexoVal.error });
+      }
+
+      // 8. Prevenir solicitudes duplicadas pendientes con el mismo DNI o correo
+      try {
+        const [dupRows] = await dbPool.query<any[]>(
+          `SELECT id FROM solicitudes_cuenta_ad WHERE (dni = ? OR email = ?) AND estado = 'PENDIENTE' LIMIT 1`,
+          [dniVal.cleanDni, emailVal.cleanEmail]
+        );
+        if (dupRows && dupRows.length > 0) {
+          return res.status(409).json({
+            success: false,
+            message: 'Ya existe una solicitud pendiente de atención registrada con ese DNI o correo electrónico.',
+          });
+        }
+      } catch (dupErr: any) {
+        console.warn('[DB Warning verificando duplicado solicitud_cuenta_ad]:', dupErr.message);
+      }
+
+      // 9. Guardar registro en base de datos para trazabilidad
       try {
         await dbPool.query(
           `INSERT INTO solicitudes_cuenta_ad (nombre_completo, dni, condicion, email, facultad_dependencia, celular, anexo)
            VALUES (?, ?, ?, ?, ?, ?, ?)`,
           [
-            nombreCompleto.trim(),
-            dni.trim(),
-            condicion.trim(),
-            email.trim().toLowerCase(),
-            facultadDependencia.trim(),
-            celular.trim(),
-            anexo && anexo.trim() ? anexo.trim() : null,
+            nameVal.cleanName,
+            dniVal.cleanDni,
+            cleanCondicion,
+            emailVal.cleanEmail,
+            officialDependencia,
+            phoneVal.cleanNumber,
+            anexoVal.cleanAnexo || null,
           ]
         );
       } catch (dbErr: any) {
         console.warn('[DB Warning al registrar solicitud_cuenta_ad]:', dbErr.message);
       }
 
-      // 2. Enviar correo automático formal a redes@lamolina.edu.pe y al solicitante
+      // 10. Enviar correo automático formal a redes@lamolina.edu.pe y al solicitante
       await EmailService.notificarSolicitudCreacionUsuarioAD({
-        nombreCompleto: nombreCompleto.trim(),
-        dni: dni.trim(),
-        condicion: condicion.trim(),
-        email: email.trim().toLowerCase(),
-        facultadDependencia: facultadDependencia.trim(),
-        celular: celular.trim(),
-        anexo: anexo && anexo.trim() ? anexo.trim() : undefined,
+        nombreCompleto: nameVal.cleanName,
+        dni: dniVal.cleanDni,
+        condicion: cleanCondicion,
+        email: emailVal.cleanEmail,
+        facultadDependencia: officialDependencia,
+        celular: phoneVal.cleanNumber,
+        anexo: anexoVal.cleanAnexo,
       });
 
       return res.status(201).json({
@@ -718,6 +921,40 @@ export class AuthController {
         success: false,
         message: 'Error al procesar la solicitud de cuenta',
       });
+    }
+  }
+
+  static async checkUserExists(req: Request, res: Response) {
+    try {
+      const raw = String(req.query.identifier || '').trim().toLowerCase();
+      if (!raw || raw.length < 3 || raw.length > 120) {
+        return res.json({ success: true, valid: false });
+      }
+      if (/^\d{8}$/.test(raw) || /@(gmail|hotmail|outlook|yahoo|live|icloud)\./i.test(raw)) {
+        return res.json({ success: true, valid: false });
+      }
+      const user = await UserModel.findByEmail(raw);
+      return res.json({
+        success: true,
+        valid: Boolean(user && user.estado !== 'BLOQUEADO' && user.estado !== 'INACTIVO'),
+      });
+    } catch {
+      return res.json({ success: true, valid: false });
+    }
+  }
+
+  static async logout(req: AuthenticatedRequest, res: Response) {
+    try {
+      if (req.user?.id) {
+        clearUserPresenceCache(req.user.id);
+        await dbPool.query(
+          `UPDATE usuarios SET sesion_activa = 0 WHERE id = ?`,
+          [req.user.id]
+        );
+      }
+      return res.json({ success: true, message: 'Sesión cerrada correctamente' });
+    } catch (error: any) {
+      return res.status(500).json({ success: false, message: 'Error al cerrar sesión' });
     }
   }
 }

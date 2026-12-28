@@ -119,6 +119,36 @@ export function validatePeruvianPhone(input: string | undefined | null, isRequir
     };
   }
 
+  // Detectar secuencias ascendentes/descendentes de 6+ dígitos
+  for (let i = 0; i <= digits.length - 6; i++) {
+    let asc = true;
+    let desc = true;
+    for (let j = 1; j < 6; j++) {
+      const prev = Number(digits[i + j - 1]);
+      const curr = Number(digits[i + j]);
+      if (curr !== prev + 1) asc = false;
+      if (curr !== prev - 1) desc = false;
+    }
+    if (asc || desc) {
+      return {
+        isValid: false,
+        cleanNumber: digits,
+        formattedNumber: formatPhoneDigits(digits),
+        error: 'Número no válido: secuencia numérica consecutiva ficticia.',
+      };
+    }
+  }
+
+  // Detectar patrón alternado repetitivo (ej. 919191919)
+  if (/^(\d\d)\1{3,}\d?$/.test(digits)) {
+    return {
+      isValid: false,
+      cleanNumber: digits,
+      formattedNumber: formatPhoneDigits(digits),
+      error: 'Número no auténtico: patrón repetitivo detectado.',
+    };
+  }
+
   return {
     isValid: true,
     cleanNumber: digits,
@@ -147,4 +177,51 @@ export function handlePhoneInputChange(value: string): string {
   }
   digits = digits.slice(0, 9);
   return formatPhoneDigits(digits);
+}
+
+const FORBIDDEN_DNIS = new Set([
+  '00000000',
+  '11111111',
+  '22222222',
+  '33333333',
+  '44444444',
+  '55555555',
+  '66666666',
+  '77777777',
+  '88888888',
+  '99999999',
+  '12345678',
+  '01234567',
+  '23456789',
+  '87654321',
+  '98765432',
+  '76543210',
+  '11223344',
+  '12121212',
+  '12341234',
+  '00000001',
+]);
+
+export function validatePeruvianDni(input: string): { isValid: boolean; cleanDni: string; error?: string } {
+  const clean = (input || '').trim().replace(/\D/g, '');
+  if (!/^\d{8}$/.test(clean)) {
+    return { isValid: false, cleanDni: clean, error: 'El DNI debe contener exactamente 8 dígitos numéricos.' };
+  }
+  if (FORBIDDEN_DNIS.has(clean) || /(\d)\1{5,}/.test(clean)) {
+    return { isValid: false, cleanDni: clean, error: 'El DNI ingresado no es válido (secuencia o patrón ficticio).' };
+  }
+  for (let i = 0; i <= clean.length - 6; i++) {
+    let asc = true;
+    let desc = true;
+    for (let j = 1; j < 6; j++) {
+      const prev = Number(clean[i + j - 1]);
+      const curr = Number(clean[i + j]);
+      if (curr !== prev + 1) asc = false;
+      if (curr !== prev - 1) desc = false;
+    }
+    if (asc || desc) {
+      return { isValid: false, cleanDni: clean, error: 'El DNI ingresado no es válido (secuencia numérica consecutiva).' };
+    }
+  }
+  return { isValid: true, cleanDni: clean };
 }

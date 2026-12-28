@@ -41,7 +41,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu }) => {
 
   return (
     <>
-      <header className="sticky top-0 z-30 w-full max-w-full bg-unalm-600/95 dark:bg-slate-900/95 backdrop-blur-md text-white shadow-md border-b border-unalm-700/80 dark:border-slate-800 print:hidden transition-colors duration-200 overflow-hidden">
+      <header className="sticky top-0 z-30 w-full max-w-full bg-gradient-to-r from-[#004624] via-[#006837] to-[#047857] dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 backdrop-blur-md text-white shadow-lg border-b border-emerald-300/20 dark:border-slate-800 print:hidden transition-colors duration-200 overflow-hidden">
         <div className="w-full max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-14 sm:h-16">
             {/* Mobile Menu Hamburger Button & Brand Logo */}
@@ -58,11 +58,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu }) => {
                 </button>
               )}
 
-              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-white escudo-white-bg p-1 sm:p-1.5 flex items-center justify-center shadow-md border border-white/30 shrink-0 transition-transform hover:scale-105 duration-200">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center shrink-0 transition-transform hover:scale-105 duration-200">
                 <img
                   src="./escudo-color.png"
                   alt="Escudo UNALM"
-                  className="w-full h-full object-contain"
+                  className="w-full h-full object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.4)]"
                 />
               </div>
               <div className="min-w-0">
@@ -84,23 +84,23 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu }) => {
                   onClick={handleToggleTheme}
                   title={isDark ? 'Cambiar a Modo Claro (Día)' : 'Cambiar a Modo Oscuro (Noche)'}
                   aria-label="Alternar tema visual"
-                  className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-white/10 dark:bg-slate-800/80 hover:bg-white/20 dark:hover:bg-slate-700 text-amber-200 dark:text-amber-300 transition-all duration-200 border border-white/10 dark:border-slate-700/60 shadow-xs active:scale-95 flex items-center justify-center shrink-0 cursor-pointer"
+                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-white/10 dark:bg-slate-800/80 hover:bg-white/20 dark:hover:bg-slate-700 text-amber-200 dark:text-amber-300 transition-[background-color,transform] duration-200 ease-out border border-white/15 dark:border-slate-700/60 shadow-xs active:scale-95 flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   {isDark ? (
-                    <Sun className="w-4 h-4 text-amber-300 transition-transform hover:rotate-45" />
+                    <Sun className="w-4 h-4 text-amber-300 transition-transform duration-200 hover:rotate-45" />
                   ) : (
-                    <Moon className="w-4 h-4 text-amber-200 transition-transform hover:-rotate-12" />
+                    <Moon className="w-4 h-4 text-amber-200 transition-transform duration-200 hover:-rotate-12" />
                   )}
                 </button>
 
                 <button
                   onClick={() => setIsProfileModalOpen(true)}
-                  className="flex items-center space-x-2 sm:space-x-3 p-1 sm:p-1.5 sm:pr-2.5 rounded-2xl hover:bg-white/10 dark:hover:bg-slate-800/80 transition-all duration-200 text-left group cursor-pointer border border-transparent hover:border-white/10 shrink-0"
+                  className="flex items-center space-x-2 sm:space-x-3 p-1 sm:pl-3.5 sm:pr-1.5 sm:py-1 rounded-2xl bg-white/10 hover:bg-white/20 dark:bg-slate-800/70 dark:hover:bg-slate-800 transition-[background-color,border-color,box-shadow] duration-200 ease-out text-left group cursor-pointer border border-white/15 hover:border-white/30 dark:border-slate-700/60 shadow-xs shrink-0"
                   title="Ver y editar mi perfil / foto"
                 >
                   <div className="hidden md:flex flex-col text-right items-end justify-center">
                     <div className="flex items-center space-x-1.5 justify-end">
-                      <span className="text-xs sm:text-sm font-bold text-white group-hover:text-amber-200 transition-colors">
+                      <span className="text-xs sm:text-sm font-extrabold text-white group-hover:text-amber-200 transition-colors duration-200 leading-tight">
                         {user.nombres} {user.apellidos}
                       </span>
                       <div className="flex items-center space-x-1">
@@ -119,7 +119,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu }) => {
                       </div>
                     </div>
                     <span
-                      className="text-[10px] text-emerald-200/90 dark:text-slate-400 truncate max-w-[260px] lg:max-w-[360px] block"
+                      className="text-[10px] text-emerald-100/85 dark:text-slate-400 truncate max-w-[260px] lg:max-w-[340px] block leading-tight mt-0.5"
                       title={user.facultadDependencia || 'Universidad Nacional Agraria La Molina'}
                     >
                       {user.facultadDependencia || 'Comunidad Universitaria UNALM'}
@@ -131,21 +131,21 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu }) => {
                       <img
                         src={getAssetUrl(user.fotoPerfil)}
                         alt={user.nombres}
-                        className="w-7 h-7 sm:w-9 sm:h-9 rounded-full object-cover border-2 border-amber-300 shadow-md group-hover:ring-2 group-hover:ring-amber-300/50 transition-all shrink-0"
+                        className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border-2 border-amber-300 shadow-sm shrink-0"
                       />
                     ) : (
-                      <div className="w-7 h-7 sm:w-9 sm:h-9 rounded-full bg-unalm-800 dark:bg-slate-800 border-2 border-unalm-400 dark:border-emerald-500 flex items-center justify-center text-white font-bold text-xs shadow-md group-hover:ring-2 group-hover:ring-emerald-400/50 transition-all shrink-0">
+                      <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-emerald-950/70 dark:bg-slate-800 border-2 border-emerald-300/80 dark:border-emerald-500 flex items-center justify-center text-white font-black text-xs shadow-sm shrink-0">
                         {user.nombres?.slice(0, 2).toUpperCase() || 'US'}
                       </div>
                     )}
-                    <span className="absolute bottom-0 right-0 w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-emerald-400 border-2 border-unalm-600 dark:border-slate-900 shadow-xs animate-pulse" />
+                    <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-[#047857] dark:border-slate-900 shadow-xs" />
                   </div>
                 </button>
 
                 <button
                   onClick={logout}
                   title="Cerrar Sesión"
-                  className="p-1.5 sm:px-3 sm:py-2 rounded-xl bg-white/10 dark:bg-slate-800/80 hover:bg-rose-600 dark:hover:bg-rose-600 text-white transition-all duration-200 border border-white/10 dark:border-slate-700/60 flex items-center justify-center space-x-1.5 text-xs font-semibold shadow-xs active:scale-95 cursor-pointer shrink-0"
+                  className="p-2 sm:px-3.5 sm:py-2 rounded-2xl bg-white/10 dark:bg-slate-800/80 hover:bg-rose-600 dark:hover:bg-rose-600 text-white transition-[background-color,border-color,transform] duration-200 ease-out border border-white/15 hover:border-rose-400/50 dark:border-slate-700/60 flex items-center justify-center space-x-1.5 text-xs font-extrabold shadow-xs active:scale-95 cursor-pointer shrink-0"
                 >
                   <LogOut className="w-4 h-4" />
                   <span className="hidden sm:inline">Salir</span>

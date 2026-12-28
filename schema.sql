@@ -60,6 +60,7 @@ CREATE TABLE `usuarios` (
   `foto_perfil` VARCHAR(255) NULL,
   `tema_preferido` ENUM('light', 'dark') NOT NULL DEFAULT 'light',
   `estado` ENUM('ACTIVO', 'INACTIVO', 'BLOQUEADO') DEFAULT 'ACTIVO',
+  `puede_derivar_area` TINYINT(1) NOT NULL DEFAULT 0,
   `ultimo_acceso` DATETIME NULL,
   `creado_en` DATETIME DEFAULT CURRENT_TIMESTAMP,
   `actualizado_en` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -364,6 +365,124 @@ CREATE TABLE IF NOT EXISTS `solicitudes_cuenta_ad` (
   INDEX `idx_solicitudes_dni` (`dni`),
   INDEX `idx_solicitudes_email` (`email`),
   INDEX `idx_solicitudes_estado` (`estado`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- =============================================================================
+-- 15. TABLA CACHÉ Y CATÁLOGO CURADO EE.TT. (GEMINI IA + BASE INTERNA)
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS `eett_catalogo_cache` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `clave_busqueda` VARCHAR(180) NOT NULL UNIQUE,
+  `nombre_equipo` VARCHAR(255) NOT NULL,
+  `categoria_peru_compras` VARCHAR(255) NULL,
+  `codigo_referencia` VARCHAR(180) NULL,
+  `resumen_objeto` TEXT NULL,
+  `finalidad_publica_sugerida` TEXT NULL,
+  `especificaciones_json` LONGTEXT NOT NULL,
+  `garantia_condiciones` TEXT NULL,
+  `entregables_y_pruebas` TEXT NULL,
+  `plazo_entrega_sugerido` TEXT NULL,
+  `observaciones_normativa` TEXT NULL,
+  `modelo_ia_usado` VARCHAR(80) NULL,
+  `origen_fuente` ENUM('IA_GEMINI', 'MANUAL_INTERNO', 'MIXTO') NOT NULL DEFAULT 'IA_GEMINI',
+  `modalidad_compra` ENUM('PERU_COMPRAS', 'CONTRATO_MENOR', 'AMBAS') NOT NULL DEFAULT 'AMBAS',
+  `unidad_medida` VARCHAR(80) NOT NULL DEFAULT 'Unidad',
+  `precio_referencial_info` VARCHAR(150) NULL,
+  `editado_manualmente` TINYINT(1) NOT NULL DEFAULT 0,
+  `veces_consultado` INT NOT NULL DEFAULT 1,
+  `creado_por_id` INT NULL,
+  `actualizado_en` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `expira_en` DATETIME NOT NULL,
+  INDEX `idx_eett_cache_expira` (`expira_en`),
+  INDEX `idx_eett_cache_nombre` (`nombre_equipo`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- =============================================================================
+-- 16. TABLA SOLICITUDES DE ESPECIFICACIONES TÉCNICAS (ANEXO N° 02 + FIRMA DIGITAL)
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS `eett_solicitudes` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `codigo_correlativo` VARCHAR(40) NOT NULL UNIQUE,
+  `solicitante_id` INT NOT NULL,
+  `dependencia_solicitante` VARCHAR(200) NULL,
+  `modalidad_compra` ENUM('CONTRATO_MENOR', 'PERU_COMPRAS', 'MIXTO') NOT NULL DEFAULT 'CONTRATO_MENOR',
+  `plantilla_id` INT NULL,
+  `unidad_operativa` VARCHAR(255) NULL,
+  `codigo_poi_pei` VARCHAR(120) NULL,
+  `cache_id` INT NULL,
+  `nombre_equipo` VARCHAR(200) NOT NULL,
+  `cantidad` INT NOT NULL DEFAULT 1,
+  `unidad_medida` VARCHAR(80) NOT NULL DEFAULT 'Unidad',
+  `categoria_peru_compras` VARCHAR(180) NULL,
+  `objeto_contratacion` TEXT NOT NULL,
+  `finalidad_publica` TEXT NULL,
+  `objetivo_contratacion` TEXT NULL,
+  `especificaciones_json` LONGTEXT NOT NULL,
+  `garantia_condiciones` TEXT NULL,
+  `entregables_y_pruebas` TEXT NULL,
+  `plazo_entrega` VARCHAR(255) NULL,
+  `lugar_entrega` VARCHAR(255) NULL,
+  `horario_entrega` VARCHAR(255) NULL,
+  `requisitos_proveedor` TEXT NULL,
+  `tiempo_minimo_experiencia` VARCHAR(150) NULL,
+  `requiere_personal_especializado` VARCHAR(150) NULL,
+  `forma_pago_conformidad` TEXT NULL,
+  `total_pagos` VARCHAR(100) NULL DEFAULT 'Pago ÚNICO',
+  `observaciones_contratacion` TEXT NULL,
+  `condiciones_anexo_json` LONGTEXT NULL,
+  `codigo_verificacion_qr` VARCHAR(64) NULL,
+  `estado` ENUM('BORRADOR', 'EN_REVISION_OTIC', 'OBSERVADO', 'VALIDADO_OTIC', 'RECHAZADO') NOT NULL DEFAULT 'BORRADOR',
+  `validador_otic_id` INT NULL,
+  `observacion_validador` TEXT NULL,
+  `fecha_validacion` DATETIME NULL,
+  `firma_digital_estado` ENUM('PENDIENTE', 'FIRMADO_SOLICITANTE', 'VB_TECNICO_FIRMADO', 'FIRMADO_COMPLETO') NOT NULL DEFAULT 'PENDIENTE',
+  `firma_digital_ruta` VARCHAR(255) NULL,
+  `firma_digital_sha256` VARCHAR(64) NULL,
+  `firma_digital_metadata_json` LONGTEXT NULL,
+  `firma_digital_fecha` DATETIME NULL,
+  `firmado_por_id` INT NULL,
+  `creado_en` DATETIME DEFAULT CURRENT_TIMESTAMP,
+  `actualizado_en` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX `idx_eett_sol_estado` (`estado`),
+  INDEX `idx_eett_sol_user` (`solicitante_id`),
+  INDEX `idx_eett_sol_qr` (`codigo_verificacion_qr`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- =============================================================================
+-- 17. TABLA PLANTILLAS PARAMETRIZABLES Y BASE DE CONOCIMIENTO INTERNA UNALM
+-- =============================================================================
+CREATE TABLE IF NOT EXISTS `eett_plantillas` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `codigo` VARCHAR(60) NOT NULL UNIQUE,
+  `nombre` VARCHAR(200) NOT NULL,
+  `tipo_contratacion` ENUM('CONTRATO_MENOR', 'PERU_COMPRAS', 'MIXTO') NOT NULL DEFAULT 'CONTRATO_MENOR',
+  `categoria` VARCHAR(150) NOT NULL DEFAULT 'General TI',
+  `descripcion` TEXT NULL,
+  `unidad_operativa` VARCHAR(255) NULL,
+  `codigo_poi_pei` VARCHAR(120) NULL,
+  `denominacion_base` VARCHAR(255) NULL,
+  `finalidad_publica_base` TEXT NULL,
+  `objetivo_contratacion_base` TEXT NULL,
+  `especificaciones_base_json` LONGTEXT NULL,
+  `unidad_medida` VARCHAR(80) NOT NULL DEFAULT 'Unidad',
+  `lugar_entrega` VARCHAR(255) NULL,
+  `horario_entrega` VARCHAR(255) NULL,
+  `plazo_entrega` VARCHAR(255) NULL,
+  `requisitos_proveedor` TEXT NULL,
+  `tiempo_experiencia` VARCHAR(150) NULL DEFAULT 'NO APLICA',
+  `requiere_personal_especializado` VARCHAR(150) NULL DEFAULT 'NO APLICA',
+  `forma_pago` TEXT NULL,
+  `total_pagos` VARCHAR(100) NULL DEFAULT 'Pago ÚNICO',
+  `condiciones_complementarias_json` LONGTEXT NULL,
+  `jefatura_firmante` VARCHAR(200) NULL,
+  `jefatura_cargo` VARCHAR(220) NULL,
+  `activo` TINYINT(1) NOT NULL DEFAULT 1,
+  `orden` INT NOT NULL DEFAULT 1,
+  `creado_por_id` INT NULL,
+  `creado_en` DATETIME DEFAULT CURRENT_TIMESTAMP,
+  `actualizado_en` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX `idx_eett_tpl_tipo` (`tipo_contratacion`),
+  INDEX `idx_eett_tpl_activo` (`activo`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 

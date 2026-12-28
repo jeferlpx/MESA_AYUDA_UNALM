@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { api } from '../services/api';
 import { SearchableDependenciaSelect } from '../components/SearchableDependenciaSelect';
 import { VideoTutorialModal } from '../components/VideoTutorialModal';
+import { validatePeruvianPhone, validatePeruvianDni, handlePhoneInputChange } from '../utils/phoneValidator';
 import type { User as UserType } from '../types';
 import {
   Lock,
@@ -31,6 +32,8 @@ import {
   Moon,
   Sparkles,
   ExternalLink,
+  ShieldCheck,
+  RefreshCw,
 } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
@@ -60,19 +63,76 @@ export const LoginPage: React.FC = () => {
   // Register Form State (Solicitud de Usuario en Directorio Activo)
   const [regNombreCompleto, setRegNombreCompleto] = useState('');
   const [regDni, setRegDni] = useState('');
-  const [regCondicion, setRegCondicion] = useState('CAS');
+  const [regCondicion, setRegCondicion] = useState('Locador de Servicios');
   const [regEmail, setRegEmail] = useState('');
   const [regDependencia, setRegDependencia] = useState('');
   const [regCelular, setRegCelular] = useState('');
   const [regAnexo, setRegAnexo] = useState('');
+  const [regHoneypot, setRegHoneypot] = useState('');
+  const [challengeToken, setChallengeToken] = useState('');
+  const [challengeQuestion, setChallengeQuestion] = useState('');
+  const [challengeAnswer, setChallengeAnswer] = useState('');
+  const [loadingChallenge, setLoadingChallenge] = useState(false);
   const [loadingRegister, setLoadingRegister] = useState(false);
   const [registerSuccessData, setRegisterSuccessData] = useState<any | null>(null);
+
+  const loadAntiBotChallenge = useCallback(async () => {
+    setLoadingChallenge(true);
+    setChallengeAnswer('');
+    try {
+      const res = await api.getRegistroChallenge();
+      if (res.success && res.data) {
+        setChallengeToken(res.data.challengeToken);
+        setChallengeQuestion(res.data.question);
+      }
+    } catch {
+      // Silencioso; se reintenta al refrescar
+    } finally {
+      setLoadingChallenge(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (authMode === 'register' && !registerSuccessData) {
+      loadAntiBotChallenge();
+    }
+  }, [authMode, registerSuccessData, loadAntiBotChallenge]);
 
   // Modals de Inducción (Video Tutorial)
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
 
-  // Tooltip active states
+  // Tooltip active states & ayudas dinámicas de login
   const [activeTooltip, setActiveTooltip] = useState<string | null>(null);
+  const [capsLockOn, setCapsLockOn] = useState(false);
+  const [failedLoginCount, setFailedLoginCount] = useState(0);
+  const [userCheckStatus, setUserCheckStatus] = useState<'idle' | 'checking' | 'valid' | 'invalid'>('idle');
+
+  const trimmedLoginId = email.trim();
+  const isLikelyDni = /^\d{8}$/.test(trimmedLoginId);
+  const isPersonalEmail = /@(gmail|hotmail|outlook|yahoo|live|icloud)\./i.test(trimmedLoginId);
+
+  useEffect(() => {
+    if (authMode !== 'login' || trimmedLoginId.length < 3 || isLikelyDni || isPersonalEmail) {
+      setUserCheckStatus('idle');
+      return;
+    }
+    let cancelled = false;
+    setUserCheckStatus('checking');
+    const timer = setTimeout(async () => {
+      try {
+        const res = await api.checkLoginUser(trimmedLoginId);
+        if (!cancelled) {
+          setUserCheckStatus(res?.valid ? 'valid' : 'invalid');
+        }
+      } catch {
+        if (!cancelled) setUserCheckStatus('idle');
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [trimmedLoginId, authMode, isLikelyDni, isPersonalEmail]);
 
   const handleLdapLoginSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -95,6 +155,7 @@ export const LoginPage: React.FC = () => {
       // Pasamos deferSetUser = true para activar el splash de bienvenida armónico
       const authenticatedUser = await loginWithLdap(cleanIdentifier, password, true);
       if (authenticatedUser) {
+        setFailedLoginCount(0);
         setWelcomeUser(authenticatedUser);
         // Transición placentera de bienvenida antes de entrar al portal
         setTimeout(() => {
@@ -105,6 +166,7 @@ export const LoginPage: React.FC = () => {
         }, 1500);
       }
     } catch (err: any) {
+      setFailedLoginCount((prev) => prev + 1);
       setError(err.message || 'Error en la autenticación con Directorio Activo (LDAP)');
     } finally {
       setLoadingLdap(false);
@@ -116,14 +178,14 @@ export const LoginPage: React.FC = () => {
     setError(null);
     setSuccessMsg(null);
 
-    if (!regNombreCompleto.trim()) {
+    if (!regNombreCompleto.trim() || regNombreCompleto.trim().split(/\s+/).length < 2) {
       setError('Por favor ingrese sus nombres y apellidos completos.');
       return;
     }
 
-    const cleanDni = regDni.trim().replace(/\D/g, '');
-    if (cleanDni.length !== 8) {
-      setError('El DNI debe contener exactamente 8 dígitos numéricos.');
+    const dniVal = validatePeruvianDni(regDni);
+    if (!dniVal.isValid) {
+      setError(dniVal.error || 'El DNI ingresado no es válido.');
       return;
     }
 
@@ -133,13 +195,18 @@ export const LoginPage: React.FC = () => {
     }
 
     if (!regDependencia.trim()) {
-      setError('Por favor seleccione o ingrese su facultad, dependencia o unidad orgánica.');
+      setError('Por favor seleccione su facultad, dependencia o unidad orgánica de la lista.');
       return;
     }
 
-    const cleanCelular = regCelular.trim().replace(/\D/g, '');
-    if (cleanCelular.length < 9) {
-      setError('Por favor ingrese un número de celular válido de 9 dígitos.');
+    const phoneVal = validatePeruvianPhone(regCelular, true);
+    if (!phoneVal.isValid) {
+      setError(phoneVal.error || 'Por favor ingrese un número de celular peruano válido (9 dígitos, inicia en 9).');
+      return;
+    }
+
+    if (!challengeToken || !challengeAnswer.trim()) {
+      setError('Por favor responda la verificación de seguridad anti-bot.');
       return;
     }
 
@@ -147,12 +214,15 @@ export const LoginPage: React.FC = () => {
     try {
       const payload = {
         nombreCompleto: regNombreCompleto.trim(),
-        dni: cleanDni,
+        dni: dniVal.cleanDni,
         condicion: regCondicion.trim(),
         email: regEmail.trim().toLowerCase(),
         facultadDependencia: regDependencia.trim(),
-        celular: cleanCelular,
+        celular: phoneVal.cleanNumber,
         anexo: regAnexo.trim() || undefined,
+        challengeToken,
+        challengeAnswer: challengeAnswer.trim(),
+        hp: regHoneypot,
       };
 
       const res = await api.solicitarCuenta(payload);
@@ -160,9 +230,11 @@ export const LoginPage: React.FC = () => {
         setRegisterSuccessData(payload);
       } else {
         setError(res.message || 'No se pudo enviar la solicitud de registro.');
+        loadAntiBotChallenge();
       }
     } catch (err: any) {
       setError(err.message || 'Error de conexión al enviar la solicitud de registro.');
+      loadAntiBotChallenge();
     } finally {
       setLoadingRegister(false);
     }
@@ -171,13 +243,16 @@ export const LoginPage: React.FC = () => {
   const resetRegisterForm = () => {
     setRegNombreCompleto('');
     setRegDni('');
-    setRegCondicion('CAS');
+    setRegCondicion('Locador de Servicios');
     setRegEmail('');
     setRegDependencia('');
     setRegCelular('');
     setRegAnexo('');
+    setRegHoneypot('');
+    setChallengeAnswer('');
     setRegisterSuccessData(null);
     setError(null);
+    loadAntiBotChallenge();
   };
 
   return (
@@ -286,11 +361,36 @@ export const LoginPage: React.FC = () => {
             </button>
           </div>
 
-          {/* Error Message */}
+          {/* Error Message + Checklist contextual tras intento fallido (Opción D) */}
           {error && (
-            <div className="mb-4 p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/80 border border-rose-200 dark:border-rose-800/80 flex items-start space-x-3 text-rose-800 dark:text-rose-200 text-xs animate-in fade-in">
-              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-              <span className="font-medium leading-relaxed">{error}</span>
+            <div className="mb-4 p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/80 border border-rose-200 dark:border-rose-800/80 text-rose-800 dark:text-rose-200 text-xs animate-in fade-in space-y-2">
+              <div className="flex items-start space-x-3">
+                <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                <span className="font-semibold leading-relaxed">{error}</span>
+              </div>
+              {authMode === 'login' && failedLoginCount > 0 && (
+                <div className="ml-7 pt-2 border-t border-rose-200/80 dark:border-rose-800/60 space-y-1 text-[11px] text-rose-900 dark:text-rose-100">
+                  <p className="font-bold">Revisa estos puntos antes de reintentar:</p>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    <li>Verifica que no hayas ingresado tu DNI en el campo usuario.</li>
+                    <li>Confirma que sea la clave de tu PC.</li>
+                    <li>
+                      ¿Aún no tienes cuenta o la olvidaste?{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthMode('register');
+                          setError(null);
+                        }}
+                        className="font-bold underline underline-offset-2 cursor-pointer"
+                      >
+                        Solicita tu registro aquí
+                      </button>{' '}
+                      o comunícate con OTIC.
+                    </li>
+                  </ul>
+                </div>
+              )}
             </div>
           )}
 
@@ -311,7 +411,7 @@ export const LoginPage: React.FC = () => {
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Usuario de Dominio o Correo Institucional *
+                    Correo institucional o usuario de red (no DNI) *
                   </label>
                   <div
                     className="relative flex items-center cursor-help text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
@@ -321,7 +421,7 @@ export const LoginPage: React.FC = () => {
                     <HelpCircle className="w-3.5 h-3.5" />
                     {activeTooltip === 'email-login' && (
                       <div className="absolute right-0 bottom-full mb-1.5 w-64 p-2.5 bg-slate-900 dark:bg-slate-950 text-slate-100 dark:text-slate-200 text-[11px] rounded-xl border border-slate-700 shadow-xl z-50 animate-in fade-in">
-                        Ingrese su usuario de red institucional (ej: <strong className="text-sky-300">agarcia</strong>) o su correo <strong className="text-unalm-300">@lamolina.edu.pe</strong>.
+                        Ingresa tu usuario de red institucional (ej: <strong className="text-sky-300">jperez</strong>) o tu correo <strong className="text-unalm-300">@lamolina.edu.pe</strong>. No uses tu DNI.
                       </div>
                     )}
                   </div>
@@ -336,17 +436,77 @@ export const LoginPage: React.FC = () => {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="ej: usuario o usuario@lamolina.edu.pe"
-                    className="block w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all font-medium"
+                    placeholder="ej: jperez o jperez@lamolina.edu.pe"
+                    className={`block w-full pl-10 pr-10 py-2.5 bg-slate-50 dark:bg-slate-950 border rounded-xl text-slate-900 dark:text-white text-xs placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 transition-all font-medium ${
+                      isLikelyDni || isPersonalEmail
+                        ? 'border-amber-400 dark:border-amber-500 focus:ring-amber-400'
+                        : userCheckStatus === 'valid'
+                          ? 'border-emerald-500 dark:border-emerald-500 focus:ring-emerald-500'
+                          : 'border-slate-300 dark:border-slate-700 focus:ring-sky-500'
+                    }`}
                   />
+                  {userCheckStatus === 'checking' && (
+                    <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                      <RefreshCw className="w-3.5 h-3.5 text-slate-400 animate-spin" />
+                    </div>
+                  )}
+                  {userCheckStatus === 'valid' && (
+                    <div
+                      className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-emerald-600 dark:text-emerald-400"
+                      title="Usuario institucional válido"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                    </div>
+                  )}
                 </div>
+
+                {/* Confirmación inteligente de usuario válido */}
+                {userCheckStatus === 'valid' && (
+                  <div className="mt-1.5 p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-700/60 text-[11px] text-emerald-900 dark:text-emerald-200 flex items-start space-x-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Usuario válido.</strong> Ahora ingresa la <strong>contraseña de tu computadora</strong> para iniciar sesión.
+                    </span>
+                  </div>
+                )}
+
+                {userCheckStatus === 'invalid' && !isLikelyDni && !isPersonalEmail && (
+                  <div className="mt-1.5 p-2 rounded-xl bg-slate-100 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 flex items-start space-x-2">
+                    <HelpCircle className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
+                    <span>
+                      No encontramos este usuario aún. Verifica que sea tu usuario de red (no DNI) o continúa si tu cuenta AD es nueva.
+                    </span>
+                  </div>
+                )}
+
+                {/* Detección inteligente en vivo (Opción A) */}
+                {isLikelyDni && (
+                  <div className="mt-1.5 p-2 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-700/60 text-[11px] text-amber-900 dark:text-amber-200 flex items-start space-x-2">
+                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <span>
+                      Parece que estás ingresando tu <strong>DNI</strong>. Aquí debes escribir tu{' '}
+                      <strong>usuario o correo institucional</strong> (ej: <code className="font-mono font-bold">jperez</code> o{' '}
+                      <code className="font-mono font-bold">jperez@lamolina.edu.pe</code>).
+                    </span>
+                  </div>
+                )}
+
+                {!isLikelyDni && isPersonalEmail && (
+                  <div className="mt-1.5 p-2 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-700/60 text-[11px] text-amber-900 dark:text-amber-200 flex items-start space-x-2">
+                    <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <span>
+                      Parece un correo personal. Para ingresar usa tu correo{' '}
+                      <strong className="font-mono">@lamolina.edu.pe</strong> o tu usuario de red.
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Password Field */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Contraseña de Red Institucional *
+                    Contraseña de tu PC (Directorio Activo) *
                   </label>
                   <div
                     className="relative flex items-center cursor-help text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
@@ -356,7 +516,7 @@ export const LoginPage: React.FC = () => {
                     <HelpCircle className="w-3.5 h-3.5" />
                     {activeTooltip === 'pass-login' && (
                       <div className="absolute right-0 bottom-full mb-1.5 w-56 p-2.5 bg-slate-900 dark:bg-slate-950 text-slate-100 dark:text-slate-200 text-[11px] rounded-xl border border-slate-700 shadow-xl z-50 animate-in fade-in">
-                        Contraseña con la que inicia sesión en las computadoras o servicios de red de la UNALM.
+                        La misma contraseña de tu PC con la que inicias sesión en la universidad.
                       </div>
                     )}
                   </div>
@@ -371,7 +531,10 @@ export const LoginPage: React.FC = () => {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
+                    onKeyUp={(e) => setCapsLockOn(e.getModifierState('CapsLock'))}
+                    onKeyDown={(e) => setCapsLockOn(e.getModifierState('CapsLock'))}
+                    onBlur={() => setCapsLockOn(false)}
+                    placeholder="Contraseña de tu PC"
                     className="block w-full pl-10 pr-10 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500 transition-all font-medium"
                   />
                   <button
@@ -383,6 +546,31 @@ export const LoginPage: React.FC = () => {
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+
+                {capsLockOn && (
+                  <div className="mt-1.5 text-[11px] text-amber-700 dark:text-amber-300 font-semibold flex items-center space-x-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>Bloq Mayús está activado. Revisa mayúsculas y minúsculas.</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Guía rápida siempre visible (Opción B) */}
+              <div className="p-3 rounded-2xl bg-sky-50/80 dark:bg-sky-950/40 border border-sky-200/80 dark:border-sky-800/60 text-[11px] text-slate-700 dark:text-slate-200 space-y-1">
+                <p className="font-extrabold text-sky-900 dark:text-sky-300 flex items-center space-x-1.5">
+                  <HelpCircle className="w-3.5 h-3.5" />
+                  <span>¿Con qué datos ingreso?</span>
+                </p>
+                <p>
+                  <strong className="text-slate-900 dark:text-white">Usuario:</strong> tu correo institucional (
+                  <code className="font-mono text-sky-800 dark:text-sky-300">jperez@lamolina.edu.pe</code>) o usuario de red (
+                  <code className="font-mono text-sky-800 dark:text-sky-300">jperez</code>).{' '}
+                  <strong className="text-rose-700 dark:text-rose-300">No es tu DNI.</strong>
+                </p>
+                <p>
+                  <strong className="text-slate-900 dark:text-white">Contraseña:</strong> la{' '}
+                  <strong>contraseña de tu PC</strong> (con la que ingresas a tu computadora).
+                </p>
               </div>
 
               {/* Botón Principal: Acceso con Directorio Activo */}
@@ -674,7 +862,7 @@ export const LoginPage: React.FC = () => {
                           required
                           maxLength={11}
                           value={regCelular}
-                          onChange={(e) => setRegCelular(e.target.value)}
+                          onChange={(e) => setRegCelular(handlePhoneInputChange(e.target.value))}
                           placeholder="9 dígitos (ej: 998 877 665)"
                           className="block w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-medium"
                         />
@@ -698,6 +886,56 @@ export const LoginPage: React.FC = () => {
                           className="block w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all font-mono"
                         />
                       </div>
+                    </div>
+                  </div>
+
+                  {/* Campo trampa oculto Anti-Bot (Honeypot) */}
+                  <div className="sr-only" aria-hidden="true">
+                    <label htmlFor="reg-website-hp">Sitio Web Institucional</label>
+                    <input
+                      id="reg-website-hp"
+                      type="text"
+                      name="website"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={regHoneypot}
+                      onChange={(e) => setRegHoneypot(e.target.value)}
+                    />
+                  </div>
+
+                  {/* Verificación Anti-Bot Interna */}
+                  <div className="p-3 bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 flex items-center space-x-1.5">
+                        <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                        <span>Verificación de Seguridad (Anti-Bot) *</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={loadAntiBotChallenge}
+                        disabled={loadingChallenge}
+                        className="inline-flex items-center space-x-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer disabled:opacity-50"
+                        title="Generar nueva pregunta de seguridad"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${loadingChallenge ? 'animate-spin' : ''}`} />
+                        <span>Cambiar</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center space-x-3">
+                      <div className="px-3.5 py-2 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs font-extrabold text-emerald-900 dark:text-emerald-200 font-mono shrink-0 select-none">
+                        {challengeQuestion || 'Cargando reto...'}
+                      </div>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        required
+                        maxLength={4}
+                        value={challengeAnswer}
+                        onChange={(e) => setChallengeAnswer(e.target.value.replace(/\D/g, ''))}
+                        placeholder="Respuesta"
+                        className="block w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white text-xs font-mono font-bold placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
                     </div>
                   </div>
 

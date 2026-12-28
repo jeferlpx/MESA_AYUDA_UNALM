@@ -18,6 +18,10 @@ import { SGDashboardPage } from './pages/SGDashboardPage';
 import { AdminEquipmentPage } from './pages/AdminEquipmentPage';
 import { AdminADRequestsPage } from './pages/AdminADRequestsPage';
 import { AdminDependenciasPage } from './pages/AdminDependenciasPage';
+import { AdminFileServerPage } from './pages/AdminFileServerPage';
+import { EettGeneratorPage } from './pages/EettGeneratorPage';
+import { EettPublicVerifyPage } from './pages/EettPublicVerifyPage';
+import { CsatPublicPage } from './pages/CsatPublicPage';
 import { TicketDetailPage } from './pages/TicketDetailPage';
 import { ForcePasswordChangeModal } from './components/ForcePasswordChangeModal';
 import { X } from 'lucide-react';
@@ -32,6 +36,7 @@ const MainLayout: React.FC = () => {
   const [selectedTicketStatus, setSelectedTicketStatus] = useState<string | null>(null);
   const [isEquipmentLookupOpen, setIsEquipmentLookupOpen] = useState<boolean>(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [canAccessEett, setCanAccessEett] = useState<boolean>(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem('unalm_sidebar_collapsed') === 'true';
@@ -70,7 +75,15 @@ const MainLayout: React.FC = () => {
       }
       setActiveTab(defaultTab);
       window.history.replaceState({ tab: defaultTab, ticketId: null, ticketCode: null }, '');
+      import('./services/api').then(({ api }) => {
+        api.getEettConfig()
+          .then((res) => {
+            if (res.success && res.data) setCanAccessEett(Boolean(res.data.canAccess));
+          })
+          .catch(() => setCanAccessEett(false));
+      });
     } else {
+      setCanAccessEett(false);
       setActiveTab('catalog');
       window.history.replaceState({ tab: 'catalog', ticketId: null, ticketCode: null }, '');
     }
@@ -109,24 +122,30 @@ const MainLayout: React.FC = () => {
   // Guard de pestañas según roles del usuario para evitar 403 Forbidden
   const safeActiveTab = useMemo(() => {
     if (!user) return 'catalog';
+    if (activeTab === 'eett-generator') {
+      if (hasRole('ADMIN') || canAccessEett) return 'eett-generator';
+    }
     if (hasRole('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG')) {
-      if (activeTab === 'admin-dependencias' && !hasRole('ADMIN')) {
+      if ((activeTab === 'admin-dependencias' || activeTab === 'admin-fileserver') && !hasRole('ADMIN')) {
+        return 'admin-dashboard';
+      }
+      if (activeTab === 'eett-generator' && !hasRole('ADMIN') && !canAccessEett) {
         return 'admin-dashboard';
       }
       return activeTab;
     }
     if (hasRole('MESA_AYUDA_SG')) {
-      const allowed = ['sg-dashboard', 'specialist', 'tech-attended', 'sg-work-orders', 'sg-inventory', 'infrastructure-inspections', 'admin-equipment', 'catalog', 'my-tickets', 'pending-surveys'];
+      const allowed = ['sg-dashboard', 'specialist', 'tech-attended', 'sg-work-orders', 'sg-inventory', 'infrastructure-inspections', 'admin-equipment', 'catalog', 'my-tickets', 'pending-surveys', ...(canAccessEett ? ['eett-generator'] : [])];
       return allowed.includes(activeTab) ? activeTab : 'sg-dashboard';
     }
     if (hasRole('MESA_AYUDA', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG')) {
-      const allowed = ['specialist', 'tech-attended', 'infrastructure-inspections', 'admin-equipment', 'catalog', 'my-tickets', 'pending-surveys'];
+      const allowed = ['specialist', 'tech-attended', 'infrastructure-inspections', 'admin-equipment', 'catalog', 'my-tickets', 'pending-surveys', ...(canAccessEett ? ['eett-generator'] : [])];
       return allowed.includes(activeTab) ? activeTab : 'specialist';
     }
     // SOLICITANTE
-    const allowed = ['catalog', 'my-tickets', 'pending-surveys'];
+    const allowed = ['catalog', 'my-tickets', 'pending-surveys', ...(canAccessEett ? ['eett-generator'] : [])];
     return allowed.includes(activeTab) ? activeTab : 'catalog';
-  }, [user, activeTab, hasRole]);
+  }, [user, activeTab, hasRole, canAccessEett]);
 
   if (loading) {
     return (
@@ -272,6 +291,10 @@ const MainLayout: React.FC = () => {
             <AdminADRequestsPage />
           ) : safeActiveTab === 'admin-dependencias' ? (
             <AdminDependenciasPage />
+          ) : safeActiveTab === 'eett-generator' ? (
+            <EettGeneratorPage />
+          ) : safeActiveTab === 'admin-fileserver' ? (
+            <AdminFileServerPage />
           ) : safeActiveTab === 'infrastructure-inspections' ? (
             <InfrastructureInspectionsPage onSelectTicketDetail={handleSelectTicketDetail} />
           ) : safeActiveTab === 'sg-dashboard' ? (
@@ -338,7 +361,46 @@ const MainLayout: React.FC = () => {
   );
 };
 
+function getPublicVerifyCodeFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const q = params.get('verifyEett');
+  if (q) return q.trim();
+  const path = window.location.pathname;
+  const match = path.match(/\/verificar-eett(?:\/([^/?#]+))?/i);
+  if (match) {
+    return (match[1] || params.get('code') || '').trim();
+  }
+  return null;
+}
+
+function getPublicCsatTokenFromUrl(): string | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const t = params.get('csatToken');
+  return t ? t.trim() : null;
+}
+
 export function App() {
+  const publicCsatToken = getPublicCsatTokenFromUrl();
+  if (publicCsatToken) {
+    return (
+      <ThemeProvider>
+        <CsatPublicPage token={publicCsatToken} />
+      </ThemeProvider>
+    );
+  }
+
+  const publicVerifyCode = getPublicVerifyCodeFromUrl();
+
+  if (publicVerifyCode !== null) {
+    return (
+      <ThemeProvider>
+        <EettPublicVerifyPage initialCode={publicVerifyCode} />
+      </ThemeProvider>
+    );
+  }
+
   return (
     <ThemeProvider>
       <ToastProvider>

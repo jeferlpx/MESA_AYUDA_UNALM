@@ -113,6 +113,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    // Notificar cierre de sesión al backend (best-effort) para actualizar usuarios en línea
+    if (localStorage.getItem('otic_token')) {
+      api.logout().catch(() => {
+        // Silenciar errores de red al salir
+      });
+    }
     localStorage.removeItem('otic_token');
     setUser(null);
     try {

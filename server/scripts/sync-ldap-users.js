@@ -42,9 +42,19 @@ async function syncLdapUsers() {
       'ipPhone',
       'otherTelephone',
       'homePhone',
-      'pager'
+      'pager',
+      'whenCreated'
     ]
   });
+
+  const parseAdWhenCreated = (val) => {
+    const raw = Array.isArray(val) ? val[0] : val;
+    if (!raw || typeof raw !== 'string') return null;
+    const m = raw.trim().match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/);
+    if (!m) return null;
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])));
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
 
   await client.unbind();
   console.log(`✓ Total cuentas encontradas en Active Directory: ${res.searchEntries.length}`);
@@ -146,7 +156,8 @@ async function syncLdapUsers() {
       facultadDependencia: dependencia,
       cargo,
       telefono,
-      anexo
+      anexo,
+      whenCreated: parseAdWhenCreated(entry.whenCreated)
     });
   }
 
@@ -183,16 +194,22 @@ async function syncLdapUsers() {
       candidateEmails.push(`${adU.sAMAccountName.toLowerCase().trim()}@lamolina.edu.pe`);
     }
 
-    // 1. Buscar primero por coincidencia de email/usuario
+    // 1. Buscar primero por coincidencia de email/usuario o ad_username (preserva vínculo si Admin corrigió el correo)
+    const samLower = (adU.sAMAccountName || '').toLowerCase().trim();
     let [existing] = await db.query(
-      'SELECT id, nombres, apellidos, email, rol_id, facultad_dependencia, cargo, telefono, anexo, estado FROM usuarios WHERE email IN (?) ORDER BY (email = ?) DESC, id ASC LIMIT 1',
-      [candidateEmails, adU.email.toLowerCase().trim()]
+      `SELECT id, nombres, apellidos, email, rol_id, facultad_dependencia, cargo, telefono, anexo, estado,
+              ad_username, editado_manual_admin, fecha_registro_ad
+       FROM usuarios
+       WHERE (email IN (?) OR LOWER(COALESCE(ad_username, '')) IN (?))
+       ORDER BY (LOWER(COALESCE(ad_username, '')) = ?) DESC, (email = ?) DESC, id ASC LIMIT 1`,
+      [candidateEmails, candidateEmails, samLower, adU.email.toLowerCase().trim()]
     );
 
     // 2. Si no se encontró por email, buscar por coincidencia de nombres y apellidos completos
     if (existing.length === 0 && adU.nombres && adU.apellidos && adU.apellidos !== '-' && adU.nombres.length >= 2) {
       const [byName] = await db.query(
-        `SELECT id, nombres, apellidos, email, rol_id, facultad_dependencia, cargo, telefono, anexo, estado 
+        `SELECT id, nombres, apellidos, email, rol_id, facultad_dependencia, cargo, telefono, anexo, estado,
+                ad_username, editado_manual_admin, fecha_registro_ad
          FROM usuarios 
          WHERE (
            LOWER(TRIM(CONCAT(nombres, ' ', apellidos))) = LOWER(TRIM(CONCAT(?, ' ', ?)))
@@ -213,8 +230,8 @@ async function syncLdapUsers() {
       if (adU.email === 'daynacc@lamolina.edu.pe') initialRolId = 3;
 
       await db.query(
-        `INSERT INTO usuarios (nombres, apellidos, email, password_hash, rol_id, facultad_dependencia, cargo, telefono, anexo, estado)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVO')`,
+        `INSERT INTO usuarios (nombres, apellidos, email, password_hash, rol_id, facultad_dependencia, cargo, telefono, anexo, ad_username, fecha_registro_ad, estado)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVO')`,
         [
           adU.nombres,
           adU.apellidos,
@@ -224,67 +241,87 @@ async function syncLdapUsers() {
           adU.facultadDependencia,
           adU.cargo,
           adU.telefono || null,
-          adU.anexo || null
+          adU.anexo || null,
+          samLower || null,
+          adU.whenCreated || null
         ]
       );
       insertedAd++;
     } else {
-      // 2. Usuario YA EXISTE -> Prevalece AD, actualizar datos y correo, sin tocar roles ni historial
+      // 2. Usuario YA EXISTE -> Respetar si fue editado manualmente por Admin General
       const current = existing[0];
       const updates = [];
       const values = [];
+      const isAdminProtected = Boolean(current.editado_manual_admin);
 
-      // Prevalencia del correo oficial de Active Directory
-      const officialEmail = adU.email.toLowerCase().trim();
-      if (current.email.toLowerCase().trim() !== officialEmail) {
-        // Eliminar fila huérfana vacía si existía un duplicado sin tickets
-        await db.query(
-          `DELETE FROM usuarios 
-           WHERE email = ? AND id != ? 
-             AND id NOT IN (SELECT DISTINCT solicitante_id FROM tickets) 
-             AND id NOT IN (SELECT DISTINCT tecnico_id FROM tickets WHERE tecnico_id IS NOT NULL)`,
-          [officialEmail, current.id]
-        );
-        updates.push('email = ?');
-        values.push(officialEmail);
+      if (!current.ad_username && samLower) {
+        updates.push('ad_username = ?');
+        values.push(samLower);
+      }
+      if (!current.fecha_registro_ad && adU.whenCreated) {
+        updates.push('fecha_registro_ad = ?');
+        values.push(adU.whenCreated);
       }
 
-      // Verificar Facultad o Dependencia
-      const currentDep = (current.facultad_dependencia || '').trim();
-      if (adU.facultadDependencia && adU.facultadDependencia !== 'Comunidad Universitaria UNALM' && adU.facultadDependencia.trim() !== currentDep) {
-        updates.push('facultad_dependencia = ?');
-        values.push(adU.facultadDependencia.trim());
-      }
+      if (!isAdminProtected) {
+        // Prevalencia del correo oficial de Active Directory
+        const officialEmail = adU.email.toLowerCase().trim();
+        if (current.email.toLowerCase().trim() !== officialEmail) {
+          // Eliminar fila huérfana vacía si existía un duplicado sin tickets
+          await db.query(
+            `DELETE FROM usuarios 
+             WHERE email = ? AND id != ? 
+               AND id NOT IN (SELECT DISTINCT solicitante_id FROM tickets) 
+               AND id NOT IN (SELECT DISTINCT tecnico_id FROM tickets WHERE tecnico_id IS NOT NULL)`,
+            [officialEmail, current.id]
+          );
+          const [conflictRows] = await db.query(
+            `SELECT id FROM usuarios WHERE email = ? AND id != ? LIMIT 1`,
+            [officialEmail, current.id]
+          );
+          if (conflictRows.length === 0) {
+            updates.push('email = ?');
+            values.push(officialEmail);
+          }
+        }
 
-      // Verificar Cargo
-      const currentCargo = (current.cargo || '').trim();
-      if (adU.cargo && adU.cargo.trim() !== currentCargo) {
-        updates.push('cargo = ?');
-        values.push(adU.cargo.trim());
-      }
+        // Verificar Facultad o Dependencia
+        const currentDep = (current.facultad_dependencia || '').trim();
+        if (adU.facultadDependencia && adU.facultadDependencia !== 'Comunidad Universitaria UNALM' && adU.facultadDependencia.trim() !== currentDep) {
+          updates.push('facultad_dependencia = ?');
+          values.push(adU.facultadDependencia.trim());
+        }
 
-      // Verificar Celular
-      const currentTel = (current.telefono || '').trim();
-      if (adU.telefono && adU.telefono.trim() !== currentTel) {
-        updates.push('telefono = ?');
-        values.push(adU.telefono.trim());
-      }
+        // Verificar Cargo
+        const currentCargo = (current.cargo || '').trim();
+        if (adU.cargo && adU.cargo.trim() !== currentCargo) {
+          updates.push('cargo = ?');
+          values.push(adU.cargo.trim());
+        }
 
-      // Verificar Anexo
-      const currentAnx = (current.anexo || '').trim();
-      if (adU.anexo && adU.anexo.trim() !== currentAnx) {
-        updates.push('anexo = ?');
-        values.push(adU.anexo.trim());
-      }
+        // Verificar Celular
+        const currentTel = (current.telefono || '').trim();
+        if (adU.telefono && adU.telefono.trim() !== currentTel) {
+          updates.push('telefono = ?');
+          values.push(adU.telefono.trim());
+        }
 
-      // Si nombres o apellidos cambiaron en AD respecto a la BD
-      if (adU.nombres && adU.nombres.trim() !== (current.nombres || '').trim()) {
-        updates.push('nombres = ?');
-        values.push(adU.nombres.trim());
-      }
-      if (adU.apellidos && adU.apellidos !== '-' && adU.apellidos.trim() !== (current.apellidos || '').trim()) {
-        updates.push('apellidos = ?');
-        values.push(adU.apellidos.trim());
+        // Verificar Anexo
+        const currentAnx = (current.anexo || '').trim();
+        if (adU.anexo && adU.anexo.trim() !== currentAnx) {
+          updates.push('anexo = ?');
+          values.push(adU.anexo.trim());
+        }
+
+        // Si nombres o apellidos cambiaron en AD respecto a la BD
+        if (adU.nombres && adU.nombres.trim() !== (current.nombres || '').trim()) {
+          updates.push('nombres = ?');
+          values.push(adU.nombres.trim());
+        }
+        if (adU.apellidos && adU.apellidos !== '-' && adU.apellidos.trim() !== (current.apellidos || '').trim()) {
+          updates.push('apellidos = ?');
+          values.push(adU.apellidos.trim());
+        }
       }
 
       // Asegurar que el usuario esté activo y sin marcas pendientes

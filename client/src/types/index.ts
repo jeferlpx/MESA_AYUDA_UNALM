@@ -61,6 +61,7 @@ export interface User {
   estado?: 'ACTIVO' | 'INACTIVO' | 'BLOQUEADO';
   debeCambiarPassword?: boolean;
   correoPendiente?: boolean;
+  puedeDerivarArea?: boolean;
   ultimoAcceso?: string;
   creadoEn?: string;
 }
@@ -72,6 +73,9 @@ export interface UserAdmin extends User {
   estado: 'ACTIVO' | 'INACTIVO' | 'BLOQUEADO';
   ultimoAcceso?: string;
   creadoEn: string;
+  fechaRegistroAd?: string;
+  adUsername?: string | null;
+  editadoManualAdmin?: boolean;
 }
 
 export interface ServiceCategory {
@@ -138,6 +142,7 @@ export interface Ticket {
   creado_por_nombre?: string;
   canal_origen: string;
   fecha_apertura: string;
+  fecha_asignacion?: string | null;
   fecha_primera_respuesta?: string;
   fecha_limite_respuesta?: string;
   fecha_limite_resolucion?: string;
@@ -285,6 +290,7 @@ export interface Technician {
   telefono?: string;
   fotoPerfil?: string;
   rol: RoleCode;
+  roles?: RoleCode[];
   especialidad?: string;
   promedioCalificacion?: number;
   totalCalificaciones?: number;

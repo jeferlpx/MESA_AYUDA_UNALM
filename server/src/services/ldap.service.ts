@@ -157,11 +157,8 @@ export class LdapService {
             if (bindErrMessage.includes('integrity checking') || bindErrMessage.includes('0x8')) {
               continue;
             }
-            return {
-              success: false,
-              message: `Error al autenticar la cuenta de servicio con el Directorio Activo (${currentUrl}): ${bindErrMessage}.`,
-            };
-          }
+            console.warn('[LDAP] Intentando respaldo automático con Direct Bind del usuario...');
+          } else {
 
           // Búsqueda del usuario en el árbol LDAP (usando valores escapados RFC 4515)
           const searchFilter = `(&(objectCategory=person)(objectClass=user)(|(sAMAccountName=${safeSAM})(userPrincipalName=${safeUPN})(mail=${safeRawMail})))`;
@@ -191,6 +188,7 @@ export class LdapService {
                 'homePhone',
                 'pager',
                 'memberOf',
+                'whenCreated',
               ],
             });
           } catch (searchErr: any) {
@@ -263,9 +261,10 @@ export class LdapService {
             success: true,
             user: profile,
           };
+          }
         }
 
-        // ESTRATEGIA 2: Direct Bind (Sin cuenta de servicio, bind directo con userPrincipalName)
+        // ESTRATEGIA 2: Direct Bind (Sin cuenta de servicio, o respaldo si la cuenta de servicio falló)
         try {
           await client.bind(userPrincipalName, password);
         } catch (directBindErr: any) {
@@ -279,7 +278,7 @@ export class LdapService {
 
         let userEntry: any = null;
         try {
-          const searchFilter = `(&(objectCategory=person)(objectClass=user)(|(sAMAccountName=${sAMAccountName})(userPrincipalName=${userPrincipalName})))`;
+          const searchFilter = `(&(objectCategory=person)(objectClass=user)(|(sAMAccountName=${safeSAM})(userPrincipalName=${safeUPN})))`;
           const searchResult = await client.search(env.LDAP_BASE_DN, {
             scope: 'sub',
             filter: searchFilter,
@@ -303,6 +302,7 @@ export class LdapService {
               'homePhone',
               'pager',
               'memberOf',
+              'whenCreated',
             ],
           });
           if (searchResult && searchResult.searchEntries.length > 0) {
@@ -462,6 +462,15 @@ export class LdapService {
       }
     }
 
+    const whenCreatedRaw = getAttr(entry.whenCreated);
+    let whenCreated: Date | null = null;
+    if (whenCreatedRaw) {
+      const m = whenCreatedRaw.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/);
+      if (m) {
+        whenCreated = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]));
+      }
+    }
+
     return {
       username: sAMAccountName,
       email: mail,
@@ -474,6 +483,7 @@ export class LdapService {
       anexo: anexo || undefined,
       groups,
       dn: entry.dn,
-    };
+      whenCreated,
+    } as any;
   }
 }

@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { env } from '../config/env';
+import { signCsatEmailToken } from '../utils/csatToken';
 
 /**
  * Escapa caracteres HTML para prevenir HTML/CSS injection en correos electrónicos.
@@ -350,7 +351,37 @@ export class EmailService {
   // 3. NOTIFICACIÓN DE RESOLUCIÓN DE TICKET & ENCUESTA DE CALIDAD
   // ===========================================================================
   static async notificarResolucionTicket(ticket: any, solicitante: any, solucionDetalle: string): Promise<void> {
-    const ticketUrl = `${env.APP_URL}`;
+    const baseUrl = (env.APP_URL || 'https://mesadeayuda.lamolina.edu.pe').replace(/\/+$/, '');
+    const ticketUrl = `${baseUrl}`;
+
+    const starOptions = [
+      { score: 1, label: '1★', title: 'Muy malo', bg: '#fef2f2', border: '#fecaca', color: '#991b1b' },
+      { score: 2, label: '2★', title: 'Malo', bg: '#fff7ed', border: '#fed7aa', color: '#9a3412' },
+      { score: 3, label: '3★', title: 'Regular', bg: '#fefce8', border: '#fde68a', color: '#854d0e' },
+      { score: 4, label: '4★', title: 'Bueno', bg: '#f0fdf4', border: '#bbf7d0', color: '#166534' },
+      { score: 5, label: '5★', title: 'Excelente', bg: '#ecfdf5', border: '#6ee7b7', color: '#065f46' },
+    ];
+
+    const starButtonsHtml = starOptions
+      .map((opt) => {
+        const token = signCsatEmailToken({
+          ticketId: Number(ticket.id),
+          solicitanteId: Number(solicitante.id || ticket.solicitante_id),
+          tecnicoId: ticket.tecnico_id ? Number(ticket.tecnico_id) : null,
+          score: opt.score,
+        });
+        const href = `${baseUrl}/?csatToken=${encodeURIComponent(token)}`;
+        return `
+          <td align="center" style="padding: 4px;">
+            <a href="${href}" target="_blank" rel="noopener noreferrer"
+               style="display: inline-block; padding: 10px 12px; background-color: ${opt.bg}; border: 1px solid ${opt.border}; border-radius: 10px; text-decoration: none; color: ${opt.color}; font-weight: 800; font-size: 13px; min-width: 56px; text-align: center;">
+              ${opt.label}<br/>
+              <span style="font-size: 10px; font-weight: 600; display: block; margin-top: 2px;">${opt.title}</span>
+            </a>
+          </td>
+        `;
+      })
+      .join('');
 
     const html = this.renderEmailTemplate({
       headerTitle: '✅ ¡Tu requerimiento ha sido resuelto!',
@@ -369,20 +400,25 @@ export class EmailService {
           </p>
         </div>
 
-        <div style="background-color: #fffbeb; border: 1px solid #fde68a; border-radius: 14px; padding: 16px; margin-bottom: 20px;">
-          <p style="margin: 0; font-size: 13px; color: #92400e; font-weight: 600;">
-            ⭐ Tu opinión es fundamental para nosotros:
+        <div style="background-color: #fffbeb; border: 1px solid #fde68a; border-radius: 14px; padding: 18px; margin-bottom: 20px; text-align: center;">
+          <p style="margin: 0; font-size: 14px; color: #92400e; font-weight: 800;">
+            ⭐ Califica en 1 clic la atención recibida (sin iniciar sesión):
           </p>
-          <p style="margin: 4px 0 0 0; font-size: 12px; color: #a16207; line-height: 1.4;">
-            Por favor tómate unos segundos para calificar el desempeño y calidad de atención del técnico especialista (1 a 5 estrellas).
+          <p style="margin: 4px 0 14px 0; font-size: 12px; color: #a16207; line-height: 1.4;">
+            Haz clic directamente en una estrella para registrar tu evaluación de inmediato:
           </p>
+          <table role="presentation" cellspacing="0" cellpadding="0" border="0" align="center" style="margin: 0 auto;">
+            <tr>
+              ${starButtonsHtml}
+            </tr>
+          </table>
         </div>
 
         <p style="font-size: 11px; color: #94a3b8; margin: 0; font-style: italic;">
           * Si el inconveniente persiste, cuentas con hasta 5 días para reabrir el ticket directamente desde el portal web.
         </p>
       `,
-      buttonText: 'Calificar Atención Técnica (1-5★)',
+      buttonText: 'Ver Detalle en el Portal Web',
       buttonUrl: ticketUrl,
     });
 

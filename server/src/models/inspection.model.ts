@@ -1,6 +1,6 @@
 import { RowDataPacket, ResultSetHeader } from 'mysql2';
 import { dbPool } from '../config/db';
-import { generateTicketCode } from '../utils/ticketCode';
+import { generateTicketCode, isDuplicateTicketCodeError } from '../utils/ticketCode';
 import { calculateSLADeadlines } from '../utils/sla';
 import { CategoryModel } from './category.model';
 import { TicketModel } from './ticket.model';
@@ -146,13 +146,12 @@ export class InspectionModel {
       prioridad
     );
 
-    const ticketCodigo = await generateTicketCode('SERVICIOS_GENERALES');
     const titulo = `[HALLAZGO CRÍTICO SIGI] ${finding.item_nombre} - ${inspection.edificio} (${inspection.area})`;
     const descripcion = 
 `REPORTE DE INSPECCIÓN PREVENTIVA SIGI UNALM
 --------------------------------------------------
 • Código de Inspección: ${inspection.codigo}
-• Fecha de Levantamiento: ${new Date(inspection.fecha_registro).toLocaleString('es-PE')}
+• Fecha de Levantamiento: ${new Date(inspection.fecha_registro).toLocaleString('es-PE', { timeZone: 'America/Lima' })}
 • Ubicación / Edificio: ${inspection.edificio}
 • Área / Ambiente: ${inspection.area}
 • Inspector Responsable: ${inspection.inspector_nombre}
@@ -165,25 +164,38 @@ DETALLE DEL HALLAZGO TÉCNICO:
 • Acción Correctiva Sugerida: ${finding.accion_sugerida || 'Atención por personal técnico especialista.'}
 • Prioridad Requerida: ${prioridad}`;
 
-    const [res]: any = await dbPool.query<ResultSetHeader>(`
-      INSERT INTO tickets 
-      (codigo_correlativo, modulo, titulo, descripcion, tipo, prioridad, impacto, urgencia, complejidad, estado, solicitante_id, categoria_id, ubicacion_oficina, canal_origen, fecha_limite_respuesta, fecha_limite_resolucion, inspeccion_id, hallazgo_id)
-      VALUES (?, 'SERVICIOS_GENERALES', ?, ?, 'INCIDENTE', ?, 'ALTO', 'ALTA', 'MEDIA', 'REPORTADO', ?, ?, ?, 'INSPECCION_SIGI', ?, ?, ?, ?)
-    `, [
-      ticketCodigo,
-      titulo,
-      descripcion,
-      prioridad,
-      createdByUserId,
-      category.id,
-      `${inspection.edificio} - ${inspection.area}`,
-      fechaLimiteRespuesta,
-      fechaLimiteResolucion,
-      inspection.id,
-      finding.id,
-    ]);
-
-    const newTicketId = res.insertId;
+    let ticketCodigo = '';
+    let newTicketId = 0;
+    const maxInsertAttempts = 5;
+    for (let attempt = 0; attempt < maxInsertAttempts; attempt += 1) {
+      ticketCodigo = await generateTicketCode('SERVICIOS_GENERALES', attempt);
+      try {
+        const [res]: any = await dbPool.query<ResultSetHeader>(`
+          INSERT INTO tickets 
+          (codigo_correlativo, modulo, titulo, descripcion, tipo, prioridad, impacto, urgencia, complejidad, estado, solicitante_id, categoria_id, ubicacion_oficina, canal_origen, fecha_limite_respuesta, fecha_limite_resolucion, inspeccion_id, hallazgo_id)
+          VALUES (?, 'SERVICIOS_GENERALES', ?, ?, 'INCIDENTE', ?, 'ALTO', 'ALTA', 'MEDIA', 'REPORTADO', ?, ?, ?, 'INSPECCION_SIGI', ?, ?, ?, ?)
+        `, [
+          ticketCodigo,
+          titulo,
+          descripcion,
+          prioridad,
+          createdByUserId,
+          category.id,
+          `${inspection.edificio} - ${inspection.area}`,
+          fechaLimiteRespuesta,
+          fechaLimiteResolucion,
+          inspection.id,
+          finding.id,
+        ]);
+        newTicketId = res.insertId;
+        break;
+      } catch (insertErr) {
+        if (isDuplicateTicketCodeError(insertErr) && attempt < maxInsertAttempts - 1) {
+          continue;
+        }
+        throw insertErr;
+      }
+    }
 
     // Vincular el ticket creado al hallazgo
     await dbPool.query('UPDATE hallazgos_inspeccion SET ticket_id = ? WHERE id = ?', [newTicketId, finding.id]);

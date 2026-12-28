@@ -4,14 +4,47 @@
 # https://mesadeayuda.lamolina.edu.pe/
 # ==============================================================================
 
-User-agent: *
+User-agent: Googlebot
 Allow: /
+Allow: /assets/
+Allow: /img/
+Allow: /manual/
 Allow: /favicon.png
 Allow: /escudo-color.png
 Disallow: /api/
 Disallow: /srv/
 Disallow: /uploads/
+Disallow: /app/uploads/
 
-# Sitemap de indexación pública
+User-agent: Googlebot-Image
+Allow: /
+Allow: /img/
+Allow: /escudo-color.png
+Allow: /favicon.png
+Disallow: /uploads/
+Disallow: /app/uploads/
+
+User-agent: Bingbot
+Allow: /
+Allow: /assets/
+Allow: /img/
+Allow: /manual/
+Disallow: /api/
+Disallow: /srv/
+Disallow: /uploads/
+Disallow: /app/uploads/
+
+User-agent: *
+Allow: /
+Allow: /assets/
+Allow: /img/
+Allow: /manual/
+Allow: /favicon.png
+Allow: /escudo-color.png
+Disallow: /api/
+Disallow: /srv/
+Disallow: /uploads/
+Disallow: /app/uploads/
+
+# Sitemap oficial para indexación en buscadores
 Sitemap: https://mesadeayuda.lamolina.edu.pe/sitemap.xml
-

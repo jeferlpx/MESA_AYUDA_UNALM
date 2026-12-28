@@ -52,6 +52,7 @@ export interface UserTokenPayload {
   telefono?: string;
   anexo?: string;
   foto_perfil?: string;
+  puede_derivar_area?: boolean;
 }
 
 export interface UserDB {
@@ -76,6 +77,7 @@ export interface UserDB {
   foto_perfil?: string;
   tema_preferido?: 'light' | 'dark';
   estado: 'ACTIVO' | 'INACTIVO' | 'BLOQUEADO';
+  puede_derivar_area?: boolean | number;
   ultimo_acceso?: string;
   creado_en: string;
   promedio_calificacion?: number;

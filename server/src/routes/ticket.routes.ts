@@ -6,6 +6,10 @@ import { pinRateLimiter } from '../middlewares/security.middleware';
 
 const router = Router();
 
+// Encuesta CSAT pública en 1 clic desde correo (token JWT firmado, sin login)
+router.get('/public-csat/:token', TicketController.getPublicCsatInfo);
+router.post('/public-csat', TicketController.submitPublicCsat);
+
 router.use(authenticateJWT);
 
 const validateFiles = validateUploadedFilesMiddleware();
@@ -23,6 +27,8 @@ const handleFlexibleUpload = (req: Request, res: Response, next: NextFunction) =
 };
 
 router.get('/', TicketController.listTickets);
+router.post('/attended-report/pdf', TicketController.downloadAttendedReportPdf);
+router.post('/attended-report/excel', TicketController.downloadAttendedReportExcel);
 router.get('/equipment/summary', TicketController.getEquipmentSummary);
 router.get('/inventory/:inventoryNumber', TicketController.getEquipmentHistory);
 router.post('/purge', authorizeRoles('ADMIN'), pinRateLimiter, TicketController.purgeTickets);

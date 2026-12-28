@@ -45,6 +45,7 @@ export const TicketTimeline: React.FC<TicketTimelineProps> = ({
     try {
       const d = new Date(dStr);
       return d.toLocaleDateString('es-PE', {
+        timeZone: 'America/Lima',
         day: 'numeric',
         month: 'numeric',
         year: 'numeric',

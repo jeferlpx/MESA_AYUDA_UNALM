@@ -41,4 +41,8 @@ export const env = {
   LDAP_BIND_DN: process.env.LDAP_BIND_DN || '',
   LDAP_BIND_PASSWORD: process.env.LDAP_BIND_PASSWORD || '',
   LDAP_TIMEOUT_MS: parseInt(process.env.LDAP_TIMEOUT_MS || '5000', 10),
+
+  // Inteligencia Artificial Gemini (solo servidor)
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
+  GEMINI_MODEL: process.env.GEMINI_MODEL || 'auto',
 };

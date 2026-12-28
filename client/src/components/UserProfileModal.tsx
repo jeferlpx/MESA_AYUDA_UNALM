@@ -215,9 +215,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
       onClose={onClose}
       title={getDynamicTitle()}
       subtitle={getDynamicSubtitle()}
-      maxWidth="md"
+      maxWidth="lg"
+      accentBarClassName="bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500"
     >
-      <div className="space-y-6">
+      <div className="space-y-5">
         {successMsg && (
           <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold flex items-center space-x-2 animate-in fade-in">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -231,8 +232,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           </div>
         )}
 
-        {/* Profile Card & Avatar Upload */}
-        <form onSubmit={handleSavePhoto} className="flex flex-col items-center space-y-3 text-center">
+        {/* Profile Hero Card & Avatar Upload */}
+        <form onSubmit={handleSavePhoto} className="flex flex-col items-center space-y-3 text-center p-5 rounded-3xl bg-gradient-to-br from-emerald-50/75 via-white to-sky-50/60 dark:from-emerald-950/30 dark:via-slate-900 dark:to-slate-900 border border-emerald-200/60 dark:border-slate-800 shadow-2xs">
           <div className="relative group">
             {previewUrl ? (
               <img
@@ -338,7 +339,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
         )}
 
         {/* Formulario de Edición de Celular, Anexo y Ubicación Institucional */}
-        <form onSubmit={handleSaveProfileData} className="bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-200 space-y-4">
+        <form onSubmit={handleSaveProfileData} className="bg-white dark:bg-slate-900/70 p-4 sm:p-5 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-2xs space-y-4 relative overflow-hidden">
+          <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-sky-500 to-indigo-500" />
           <div className="flex items-center justify-between border-b border-slate-200 pb-2">
             <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center space-x-2">
               <Building2 className="w-4 h-4 text-unalm-600" />

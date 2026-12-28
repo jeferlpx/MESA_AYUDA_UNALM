@@ -5,9 +5,13 @@ import { UserModel } from '../models/user.model';
 import { CategoryModel } from '../models/category.model';
 import { ConfigModel } from '../models/config.model';
 import { EmailService } from '../services/email.service';
+import { AttendedPdfService } from '../services/attended-pdf.service';
+import { AttendedExcelService } from '../services/attended-excel.service';
 import { AuthenticatedRequest } from '../middlewares/auth.middleware';
 import { getUserRoles, hasAnyRole, parsePositiveInt } from '../middlewares/security.middleware';
-import { generateTicketCode } from '../utils/ticketCode';
+import { generateTicketCode, isDuplicateTicketCodeError } from '../utils/ticketCode';
+import { formatInventoryCodes } from '../utils/inventoryCodes';
+import { verifyCsatEmailToken } from '../utils/csatToken';
 import { calculatePriority, calculateSLADeadlines } from '../utils/sla';
 import { TicketStatus, TicketImpact, TicketUrgency, TicketComplejidad, TicketDB, UserTokenPayload } from '../types';
 
@@ -50,6 +54,79 @@ function assertTicketAccess(user: UserTokenPayload, ticket: TicketDB): string | 
 }
 
 export class TicketController {
+  static async getPublicCsatInfo(req: AuthenticatedRequest, res: Response) {
+    try {
+      const token = String(req.params.token || '').trim();
+      if (!token) return res.status(400).json({ success: false, message: 'Token requerido' });
+
+      const payload = verifyCsatEmailToken(token);
+      const ticket = await TicketModel.findById(payload.ticketId);
+      if (!ticket) {
+        return res.status(404).json({ success: false, message: 'Ticket no encontrado' });
+      }
+
+      return res.json({
+        success: true,
+        data: {
+          ticketId: ticket.id,
+          codigo_correlativo: ticket.codigo_correlativo,
+          titulo: ticket.titulo,
+          tecnico_nombre: ticket.tecnico_nombre || 'Especialista OTIC',
+          solicitante_nombre: ticket.solicitante_nombre || 'Solicitante',
+          preselectedScore: payload.score,
+          puntuacionActual: ticket.encuesta_puntuacion || null,
+          comentarioActual: ticket.encuesta_comentario || '',
+        },
+      });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, message: 'Enlace de calificación inválido o expirado' });
+    }
+  }
+
+  static async submitPublicCsat(req: AuthenticatedRequest, res: Response) {
+    try {
+      const { token, score, comentario } = req.body || {};
+      if (!token) return res.status(400).json({ success: false, message: 'Token requerido' });
+
+      const payload = verifyCsatEmailToken(String(token));
+      const ticket = await TicketModel.findById(payload.ticketId);
+      if (!ticket) {
+        return res.status(404).json({ success: false, message: 'Ticket no encontrado' });
+      }
+
+      const finalScore = score !== undefined ? Math.min(5, Math.max(1, Math.round(Number(score) || payload.score))) : payload.score;
+      await TicketModel.submitSatisfactionSurvey({
+        ticketId: ticket.id,
+        tecnicoId: ticket.tecnico_id || payload.tecnicoId || undefined,
+        solicitanteId: ticket.solicitante_id || payload.solicitanteId,
+        puntuacion: finalScore,
+        comentario: comentario ? String(comentario).trim().slice(0, 1000) : undefined,
+      });
+
+      await TicketModel.logAudit({
+        ticketId: ticket.id,
+        usuarioId: ticket.solicitante_id,
+        accion: 'ENCUESTA_SATISFACCION',
+        valorNuevo: `${finalScore} estrellas vía correo (1 clic)${comentario ? ` - "${String(comentario).trim().slice(0, 200)}"` : ''}`,
+        ipOrigen: req.ip,
+      });
+
+      return res.json({
+        success: true,
+        message: `Calificación de ${finalScore} estrellas registrada exitosamente`,
+        data: {
+          codigo_correlativo: ticket.codigo_correlativo,
+          titulo: ticket.titulo,
+          tecnico_nombre: ticket.tecnico_nombre || 'Especialista OTIC',
+          puntuacion: finalScore,
+          comentario: comentario ? String(comentario).trim() : (ticket.encuesta_comentario || ''),
+        },
+      });
+    } catch (error: any) {
+      return res.status(400).json({ success: false, message: 'No se pudo registrar la calificación. Enlace inválido o expirado.' });
+    }
+  }
+
   static async listTickets(req: AuthenticatedRequest, res: Response) {
     try {
       if (!req.user) return res.status(401).json({ success: false, message: 'No autenticado' });
@@ -75,6 +152,144 @@ export class TicketController {
       });
     } catch (error: any) {
       return res.status(500).json({ success: false, message: 'Error al listar los tickets' });
+    }
+  }
+
+  /** Resuelve la lista filtrada de tickets atendidos compartida entre PDF y Excel. */
+  private static async resolveAttendedReportData(req: AuthenticatedRequest) {
+    const user = req.user!;
+    const { search, filterRating, categoriaId, tecnicoId, dateFrom, dateTo, modulo } = req.body || {};
+    const roles = getUserRoles(user);
+    const isTechOnly =
+      roles.some((r) => ['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG'].includes(r)) &&
+      !roles.some((r) => ['ADMIN', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'SUPERVISOR', 'SUPERVISOR_SG'].includes(r));
+
+    const parsedCatId = categoriaId ? parsePositiveInt(categoriaId) : undefined;
+    const parsedTecId = isTechOnly ? user.id : (tecnicoId ? parsePositiveInt(tecnicoId) : undefined);
+
+    const allResolved = await TicketModel.searchTickets({
+      userRole: user.rol,
+      userId: user.id,
+      modulo: modulo && modulo !== 'ALL' ? modulo : undefined,
+      estado: 'RESUELTO',
+      categoriaId: parsedCatId || undefined,
+      tecnicoId: parsedTecId || undefined,
+    });
+
+    const toLimaYmd = (dVal?: string | Date | null): string => {
+      if (!dVal) return '';
+      try {
+        return new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'America/Lima',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(new Date(dVal));
+      } catch {
+        return '';
+      }
+    };
+
+    const q = String(search || '').trim().toLowerCase();
+    const filtered = allResolved.filter((t) => {
+      if (isTechOnly) {
+        const assigned =
+          t.tecnico_id === user.id ||
+          Boolean(t.tecnicos_asignados && t.tecnicos_asignados.some((a) => a.id === user.id));
+        if (!assigned) return false;
+      }
+
+      if (q) {
+        const hay = [
+          t.codigo_correlativo,
+          t.titulo,
+          t.solicitante_nombre,
+          t.solicitante_dependencia,
+          t.categoria_nombre,
+          t.tecnico_nombre,
+          t.solucion_detalle,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+
+      if (filterRating === 'RATED' && !(t.encuesta_puntuacion && t.encuesta_puntuacion > 0)) return false;
+      if (filterRating === 'UNRATED' && t.encuesta_puntuacion && t.encuesta_puntuacion > 0) return false;
+      if (filterRating === '5_STAR' && t.encuesta_puntuacion !== 5) return false;
+
+      if (dateFrom || dateTo) {
+        const ymd = toLimaYmd(t.fecha_resolucion || t.actualizado_en);
+        if (!ymd) return false;
+        if (dateFrom && ymd < String(dateFrom)) return false;
+        if (dateTo && ymd > String(dateTo)) return false;
+      }
+
+      return true;
+    });
+
+    const filterSummary: string[] = [];
+    if (dateFrom || dateTo) {
+      filterSummary.push(`Rango: ${dateFrom || 'Inicio'} a ${dateTo || 'Hoy'}`);
+    }
+    if (parsedCatId && filtered[0]?.categoria_nombre) {
+      filterSummary.push(`Servicio: ${filtered[0].categoria_nombre}`);
+    }
+    if (parsedTecId) {
+      const tecName = filtered.find((x) => x.tecnico_id === parsedTecId)?.tecnico_nombre;
+      filterSummary.push(`Especialista: ${tecName || (isTechOnly ? `${user.nombres} ${user.apellidos}` : `ID #${parsedTecId}`)}`);
+    }
+    if (q) filterSummary.push(`Búsqueda: "${search}"`);
+    if (filterRating && filterRating !== 'ALL') filterSummary.push(`Calificación: ${filterRating}`);
+
+    const todayStr = toLimaYmd(new Date()) || new Date().toISOString().slice(0, 10);
+    return { filtered, filterSummary, todayStr, isTechOnly };
+  }
+
+  static async downloadAttendedReportPdf(req: AuthenticatedRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ success: false, message: 'No autenticado' });
+      const { filtered, filterSummary, todayStr } = await TicketController.resolveAttendedReportData(req);
+
+      const pdfBuffer = await AttendedPdfService.generateAttendedReportPdf({
+        tickets: filtered,
+        issuerName: `${req.user.nombres} ${req.user.apellidos}`.trim(),
+        issuerRole: req.user.rol,
+        issuerEmail: req.user.email,
+        issuerDependencia: 'Oficina de Tecnologías de la Información (OTIC)',
+        filterSummary,
+      });
+
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="reporte_atendidos_UNALM_${todayStr}.pdf"`);
+      return res.send(pdfBuffer);
+    } catch (error: any) {
+      console.error('[TicketController.downloadAttendedReportPdf] Error:', error);
+      return res.status(500).json({ success: false, message: 'Error al generar el PDF del reporte de atendidos' });
+    }
+  }
+
+  static async downloadAttendedReportExcel(req: AuthenticatedRequest, res: Response) {
+    try {
+      if (!req.user) return res.status(401).json({ success: false, message: 'No autenticado' });
+      const { filtered, filterSummary, todayStr, isTechOnly } = await TicketController.resolveAttendedReportData(req);
+
+      const xlsxBuffer = await AttendedExcelService.generateAttendedReportWorkbook({
+        tickets: filtered,
+        issuerName: `${req.user.nombres} ${req.user.apellidos}`.trim(),
+        issuerRole: req.user.rol,
+        issuerEmail: req.user.email,
+        includeCsat: !isTechOnly,
+        filterSummary,
+      });
+
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="reporte_atendidos_UNALM_${todayStr}.xlsx"`);
+      return res.send(xlsxBuffer);
+    } catch (error: any) {
+      console.error('[TicketController.downloadAttendedReportExcel] Error:', error);
+      return res.status(500).json({ success: false, message: 'Error al generar el Excel del reporte de atendidos' });
     }
   }
 
@@ -283,9 +498,8 @@ export class TicketController {
       } = req.body;
 
       const isEquipoFinal = esEquipo === true || esEquipo === 'true' || es_equipo === true || es_equipo === 'true';
-      const numInventarioFinal = isEquipoFinal
-        ? (numeroInventario ? String(numeroInventario).trim() : (numero_inventario ? String(numero_inventario).trim() : null))
-        : null;
+      const rawInv = numeroInventario ? String(numeroInventario) : (numero_inventario ? String(numero_inventario) : '');
+      const numInventarioFinal = isEquipoFinal ? formatInventoryCodes(rawInv) : null;
 
       const isEmergenciaFinal =
         esEmergencia === true ||
@@ -343,8 +557,6 @@ export class TicketController {
             prioridad
           );
 
-      const codigoCorrelativo = await generateTicketCode(moduloTicket);
-
       // Permisos para crear en representación de otro solicitante
       const userRoles = req.user.roles || [req.user.rol];
       const canManageTickets = userRoles.some((r) =>
@@ -391,35 +603,53 @@ export class TicketController {
         console.warn('[TicketController.createTicket] Warning al sincronizar perfil de usuario:', profileSyncErr);
       }
 
-      const newTicketId = await TicketModel.createTicket({
-        codigoCorrelativo,
-        modulo: moduloTicket,
-        titulo: String(titulo).trim(),
-        descripcion: String(descripcion).trim(),
-        tipo: ticketTipo,
-        prioridad,
-        impacto: ticketImpact,
-        urgencia: ticketUrgency,
-        complejidad: 'BAJA',
-        solicitanteId: finalSolicitanteId,
-        tecnicoId: finalTecnicoId,
-        categoriaId: category.id,
-        ubicacionOficina: ubicacionOficina || null,
-        referenciaUbicacion: referenciaUbicacion || null,
-        contactoLocal: contactoLocal || null,
-        horarioAcceso: horarioAcceso || null,
-        subtipoIntervencion: subtipoIntervencion || null,
-        datosVehiculares: datosVehiculares || null,
-        materialesUsados: materialesUsados || null,
-        canalOrigen: finalCanalOrigen,
-        fechaLimiteRespuesta,
-        fechaLimiteResolucion,
-        esEquipo: isEquipoFinal,
-        numeroInventario: numInventarioFinal,
-        esEmergencia: isEmergenciaFinal,
-        justificacionEmergencia: justificacionEmergenciaFinal,
-        creadoPorId: canManageTickets && finalSolicitanteId !== req.user.id ? req.user.id : null,
-      });
+      // Reintento automático ante colisión concurrente de codigo_correlativo (ER_DUP_ENTRY)
+      let codigoCorrelativo = '';
+      let newTicketId = 0;
+      const maxInsertAttempts = 5;
+      for (let attempt = 0; attempt < maxInsertAttempts; attempt += 1) {
+        codigoCorrelativo = await generateTicketCode(moduloTicket, attempt);
+        try {
+          newTicketId = await TicketModel.createTicket({
+            codigoCorrelativo,
+            modulo: moduloTicket,
+            titulo: String(titulo).trim().slice(0, 200),
+            descripcion: String(descripcion).trim(),
+            tipo: ticketTipo,
+            prioridad,
+            impacto: ticketImpact,
+            urgencia: ticketUrgency,
+            complejidad: 'BAJA',
+            solicitanteId: finalSolicitanteId,
+            tecnicoId: finalTecnicoId,
+            categoriaId: category.id,
+            ubicacionOficina: ubicacionOficina ? String(ubicacionOficina).trim().slice(0, 150) : undefined,
+            referenciaUbicacion: referenciaUbicacion ? String(referenciaUbicacion).trim().slice(0, 255) : undefined,
+            contactoLocal: contactoLocal || null,
+            horarioAcceso: horarioAcceso || null,
+            subtipoIntervencion: subtipoIntervencion || null,
+            datosVehiculares: datosVehiculares || null,
+            materialesUsados: materialesUsados || null,
+            canalOrigen: finalCanalOrigen,
+            fechaLimiteRespuesta,
+            fechaLimiteResolucion,
+            esEquipo: isEquipoFinal,
+            numeroInventario: numInventarioFinal,
+            esEmergencia: isEmergenciaFinal,
+            justificacionEmergencia: justificacionEmergenciaFinal,
+            creadoPorId: canManageTickets && finalSolicitanteId !== req.user.id ? req.user.id : null,
+          });
+          break;
+        } catch (insertErr) {
+          if (isDuplicateTicketCodeError(insertErr) && attempt < maxInsertAttempts - 1) {
+            console.warn(
+              `[TicketController.createTicket] Colisión concurrente en ${codigoCorrelativo}; reintentando (${attempt + 1}/${maxInsertAttempts})`
+            );
+            continue;
+          }
+          throw insertErr;
+        }
+      }
 
       // Procesar archivos adjuntos si vienen en la petición (soporte múltiple con deduplicación)
       let rawFiles: Express.Multer.File[] = [];
@@ -574,20 +804,44 @@ export class TicketController {
         return res.status(400).json({ success: false, message: `Estado inválido. Estados permitidos: ${validStates.join(', ')}` });
       }
 
-      // REGLA: Solo el técnico especialista asignado (o Admin/Supervisor) puede cerrar su propio ticket. Mesa de Ayuda NO.
+      // REGLA: Solo el técnico especialista asignado (o Admin/Supervisor) puede resolver/cerrar su ticket.
+      // EXCEPCIÓN: Mesa de Ayuda puede realizar un CIERRE EXCEPCIONAL DIRECTO cuando el ticket aún está en REPORTADO y sin técnico asignado,
+      // dejando registro obligatorio del motivo en el comentario/solución.
+      const isDirectUnassignedCloseByMesa =
+        nuevoEstado === 'RESUELTO' &&
+        ticket.estado === 'REPORTADO' &&
+        !ticket.tecnico_id &&
+        hasAnyRole(req.user, ['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG']);
+
+      const isAdminAssignedClose =
+        nuevoEstado === 'RESUELTO' &&
+        ticket.estado === 'ASIGNADO' &&
+        hasAnyRole(req.user, ['ADMIN']);
+
       if (nuevoEstado === 'RESUELTO') {
         const isMesaOnly =
           hasAnyRole(req.user, ['MESA_AYUDA', 'MESA_AYUDA_SG']) &&
           !hasAnyRole(req.user, ['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG']);
-        if (isMesaOnly) {
+
+        if (isMesaOnly && !isDirectUnassignedCloseByMesa) {
           return res.status(403).json({
             success: false,
-            message: 'Solo el técnico especialista asignado puede resolver y cerrar su ticket. Mesa de Ayuda no tiene permisos para concluir la atención técnica.',
+            message: 'Solo el técnico especialista asignado puede resolver y cerrar su ticket. Mesa de Ayuda únicamente puede cerrar tickets en estado REPORTADO sin asignación previa.',
           });
         }
 
+        if (isDirectUnassignedCloseByMesa) {
+          const motivoText = String(solucionDetalle || comentario || '').trim();
+          if (motivoText.length < 5) {
+            return res.status(400).json({
+              success: false,
+              message: 'Debe ingresar un motivo o comentario obligatorio (mínimo 5 caracteres) para realizar el cierre excepcional del ticket.',
+            });
+          }
+        }
+
         const isTech = hasAnyRole(req.user, ['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG']) &&
-          !hasAnyRole(req.user, ['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG']);
+          !hasAnyRole(req.user, ['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG']);
         if (isTech) {
           const userId = req.user.id;
           const isAssigned = ticket.tecnico_id === userId || (ticket.tecnicos_asignados && ticket.tecnicos_asignados.some((a) => a.id === userId));
@@ -600,10 +854,20 @@ export class TicketController {
         }
       }
 
+      const finalSolucionDetalle = isDirectUnassignedCloseByMesa
+        ? (String(solucionDetalle || comentario || '').trim().startsWith('[Cierre Excepcional')
+            ? String(solucionDetalle || comentario).trim()
+            : `[Cierre Excepcional Mesa de Ayuda]: ${String(solucionDetalle || comentario).trim()}`)
+        : isAdminAssignedClose && String(solucionDetalle || comentario || '').trim()
+          ? (String(solucionDetalle || comentario || '').trim().startsWith('[Cierre Excepcional')
+              ? String(solucionDetalle || comentario).trim()
+              : `[Cierre Excepcional Admin General]: ${String(solucionDetalle || comentario).trim()}`)
+          : solucionDetalle;
+
       await TicketModel.updateTicketStatus(
         ticketId,
         nuevoEstado,
-        solucionDetalle,
+        finalSolucionDetalle,
         undefined,
         materialesUsados,
         materialesSobrantes
@@ -646,11 +910,20 @@ export class TicketController {
           mensaje: comentario,
           esNotaInterna: false,
         });
+      } else if (isDirectUnassignedCloseByMesa && finalSolucionDetalle) {
+        await TicketModel.addComment({
+          ticketId,
+          usuarioId: req.user.id,
+          mensaje: finalSolucionDetalle,
+          esNotaInterna: false,
+        });
       }
 
       let valorNuevoAudit: string = nuevoEstado;
-      if (nuevoEstado === 'RESUELTO' && solucionDetalle?.trim()) {
-        valorNuevoAudit = `RESUELTO - Informe Técnico: ${solucionDetalle.trim()}`;
+      if (nuevoEstado === 'RESUELTO' && finalSolucionDetalle?.trim()) {
+        valorNuevoAudit = isDirectUnassignedCloseByMesa
+          ? `RESUELTO - ${finalSolucionDetalle.trim()}`
+          : `RESUELTO - Informe Técnico: ${finalSolucionDetalle.trim()}`;
       }
 
       await TicketModel.logAudit({
@@ -680,7 +953,7 @@ export class TicketController {
                   apellidos: solicitanteUser.apellidos,
                   email: solicitanteUser.email,
                 },
-                solucionDetalle || 'Atención completada satisfactoriamente.'
+                finalSolucionDetalle || 'Atención completada satisfactoriamente.'
               ).catch((err) => console.error('[EmailService notificarResolucionTicket error]:', err));
             }
           } catch (err) {
@@ -952,8 +1225,14 @@ export class TicketController {
     try {
       if (!req.user) return res.status(401).json({ success: false, message: 'No autenticado' });
 
-      if (!hasAnyRole(req.user, ['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG'])) {
-        return res.status(403).json({ success: false, message: 'No tiene permisos para derivar tickets' });
+      const isMesaAdminSup = hasAnyRole(req.user, ['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG']);
+      const hasSpecialistRole = hasAnyRole(req.user, ['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG']);
+
+      if (!isMesaAdminSup && (!hasSpecialistRole || !req.user.puede_derivar_area)) {
+        return res.status(403).json({
+          success: false,
+          message: 'No tiene permisos habilitados para derivar tickets. Solicite autorización al Administrador General.',
+        });
       }
 
       const ticketId = parsePositiveInt(req.params.id);
@@ -973,18 +1252,46 @@ export class TicketController {
         return res.status(403).json({ success: false, message: accessError });
       }
 
+      if (ticket.estado === 'RESUELTO') {
+        return res.status(400).json({ success: false, message: 'No se puede derivar un ticket que ya ha sido resuelto.' });
+      }
+
+      const nuevoTecUser = await UserModel.findById(parsedNuevoTecId);
+      if (!nuevoTecUser || nuevoTecUser.estado !== 'ACTIVO') {
+        return res.status(404).json({ success: false, message: 'El especialista de destino no existe o no se encuentra activo.' });
+      }
+
+      // REGLA: Un especialista con permiso 'puede_derivar_area' SOLO puede derivar a otro especialista de su MISMA área/especialidad
+      let effectiveCategoriaId = nuevaCategoriaId ? parseInt(nuevaCategoriaId, 10) : undefined;
+      if (!isMesaAdminSup) {
+        const specialistRoles = ['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG'];
+        const actorSpecialties = getUserRoles(req.user).filter((r) => specialistRoles.includes(r));
+        const targetRoles = [
+          nuevoTecUser.rol_codigo,
+          ...(nuevoTecUser.roles || []),
+        ].filter(Boolean);
+
+        const sharesSameSpecialty = actorSpecialties.some((sr) => targetRoles.includes(sr));
+        if (!sharesSameSpecialty) {
+          return res.status(403).json({
+            success: false,
+            message: 'Solo tiene permiso para derivar tickets hacia especialistas de su misma área de especialidad.',
+          });
+        }
+
+        // Restringir cambio de categoría para especialistas de área (mantiene la categoría actual)
+        effectiveCategoriaId = undefined;
+      }
+
       await TicketModel.deriveTicket(
         ticketId,
-        parseInt(nuevoTecnicoId, 10),
-        nuevaCategoriaId ? parseInt(nuevaCategoriaId, 10) : undefined,
+        parsedNuevoTecId,
+        effectiveCategoriaId,
         nuevaComplejidad as TicketComplejidad,
         nuevosTecnicosAdicionalesIds
       );
 
-      const nuevoTecUser = await UserModel.findById(parseInt(nuevoTecnicoId, 10));
-      const nuevoTecName = nuevoTecUser
-        ? `${nuevoTecUser.nombres} ${nuevoTecUser.apellidos}`
-        : `Técnico ID ${nuevoTecnicoId}`;
+      const nuevoTecName = `${nuevoTecUser.nombres} ${nuevoTecUser.apellidos}`;
 
       await TicketModel.logAudit({
         ticketId,

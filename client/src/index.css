@@ -8,12 +8,39 @@
     overflow-x: hidden;
     width: 100%;
     max-width: 100vw;
+    scroll-behavior: smooth;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   body {
-    @apply bg-slate-50 text-slate-800 font-sans transition-colors duration-150;
+    @apply bg-slate-50 text-slate-800 font-sans transition-colors duration-200;
+    line-height: 1.55;
     overflow-x: hidden;
     width: 100%;
     max-width: 100vw;
+  }
+  h1, h2, h3, h4 {
+    letter-spacing: -0.015em;
+  }
+  button, a, input, select, textarea {
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  /* Barras de desplazamiento discretas y modernas */
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.45);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(100, 116, 139, 0.7);
   }
   #root {
     overflow-x: hidden;
@@ -75,13 +102,48 @@
   color: #64748b !important;
 }
 
-/* Campos de entrada e inputs en modo noche */
+/* Campos de entrada, selects modernos e inputs en modo claro y oscuro */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.7rem center;
+  background-size: 1rem 1rem;
+  padding-right: 2.35rem !important;
+  cursor: pointer;
+  transition: border-color 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease;
+}
+select:hover:not(:disabled) {
+  border-color: #94a3b8;
+}
+select:focus {
+  outline: none;
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+}
+select:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .dark input:not([type="checkbox"]):not([type="radio"]),
 .dark select,
 .dark textarea {
   background-color: #0f172a !important;
   color: #f8fafc !important;
   border-color: #334155 !important;
+}
+.dark select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+}
+.dark select:hover:not(:disabled) {
+  border-color: #475569 !important;
+}
+.dark select:focus {
+  border-color: #10b981 !important;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22) !important;
 }
 .dark select option {
   background-color: #0f172a !important;
@@ -355,6 +417,18 @@
     color-adjust: exact !important;
   }
 
+  body.printing-eett #root {
+    display: none !important;
+  }
+
+  body.printing-eett .eett-anexo-portal,
+  body.printing-eett .eett-anexo-portal .bg-white,
+  body.printing-eett .eett-anexo-portal .bg-slate-50,
+  body.printing-eett .eett-anexo-portal .bg-slate-100 {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+  }
+
   /* Ocultar elementos de navegación y herramientas */
   header,
   aside,
@@ -524,6 +598,144 @@
 
 .animate-shield-glow {
   animation: shield-glow 3s ease-in-out infinite;
+}
+
+/* Animaciones sedosas para modales, drawers, paneles y transiciones UX/UI */
+@keyframes modal-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modal-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes drawer-panel-in {
+  from {
+    opacity: 0.4;
+    transform: translateX(36px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes soft-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tab-panel-in {
+  from {
+    opacity: 0.35;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shimmer-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+.animate-modal-backdrop {
+  animation: modal-backdrop-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-modal-panel {
+  animation: modal-panel-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-drawer-panel {
+  animation: drawer-panel-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-soft-fade-up {
+  animation: soft-fade-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-tab-panel {
+  animation: tab-panel-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-shimmer-bar {
+  position: relative;
+  overflow: hidden;
+}
+.animate-shimmer-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  animation: shimmer-sweep 1.1s ease-in-out infinite;
+}
+.dark .animate-shimmer-bar::after {
+  background: linear-gradient(90deg, transparent, rgba(16, 185, 129, 0.5), transparent);
+}
+
+/* Armonización extra de fondos translúcidos en modo oscuro */
+.dark .bg-white\/95,
+.dark .bg-white\/90 {
+  background-color: rgba(15, 23, 42, 0.94) !important;
+}
+.dark .bg-slate-50\/70,
+.dark .bg-slate-50\/80,
+.dark .bg-slate-50\/90 {
+  background-color: rgba(15, 23, 42, 0.72) !important;
+}
+.dark .bg-emerald-50\/60,
+.dark .bg-emerald-50\/50 {
+  background-color: rgba(6, 78, 59, 0.25) !important;
+}
+.dark .bg-amber-50\/50,
+.dark .bg-amber-50\/60 {
+  background-color: rgba(120, 53, 15, 0.25) !important;
+}
+.dark .bg-purple-50\/50 {
+  background-color: rgba(88, 28, 135, 0.24) !important;
+}
+.dark .bg-rose-50\/50 {
+  background-color: rgba(136, 19, 55, 0.25) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-modal-backdrop,
+  .animate-modal-panel,
+  .animate-drawer-panel,
+  .animate-soft-fade-up,
+  .animate-tab-panel,
+  .animate-shield-glow {
+    animation: none !important;
+  }
 }
 
 

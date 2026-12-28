@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../services/api';
 import { Ticket } from '../types';
@@ -9,22 +9,45 @@ import {
   Search,
   CheckCircle2,
   Star,
-  Clock,
   User,
   Eye,
   Calendar,
   Layers,
-  Award,
   Filter,
   FileCheck2,
   Download,
   Printer,
   FileSpreadsheet,
   Building2,
+  Loader2,
+  RotateCcw,
 } from 'lucide-react';
+import { PaginationControls } from '../components/PaginationControls';
 
 interface TechnicianAttendedTicketsPageProps {
   onSelectTicketDetail: (ticketId: number, ticketCode?: string, ticketStatus?: string) => void;
+}
+
+function getAttendedByLabel(t: Ticket): string {
+  const primary = t.tecnico_nombre?.trim() || 'Sin asignar';
+  const support = (t.tecnicos_adicionales || [])
+    .map((a) => (a.nombre_completo || `${a.nombres || ''} ${a.apellidos || ''}`).trim())
+    .filter(Boolean);
+  return support.length > 0 ? `${primary} (+ ${support.join(', ')})` : primary;
+}
+
+function toLimaYmd(value?: string | Date | null): string {
+  if (!value) return '';
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Lima',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(value));
+  } catch {
+    return '';
+  }
 }
 
 export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPageProps> = ({
@@ -36,7 +59,15 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterRating, setFilterRating] = useState<string>('ALL');
+  const [filterCategoryId, setFilterCategoryId] = useState<string>('ALL');
+  const [filterTechnicianId, setFilterTechnicianId] = useState<string>('ALL');
+  const [dateFrom, setDateFrom] = useState<string>('');
+  const [dateTo, setDateTo] = useState<string>('');
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [downloadingExcel, setDownloadingExcel] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const itemsPerPage = 10;
 
   useEffect(() => {
     if (showReportModal) {
@@ -77,27 +108,104 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
     loadAttendedTickets();
   }, []);
 
-  const filteredTickets = tickets.filter((t) => {
-    const matchesSearch =
-      t.codigo_correlativo.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.titulo.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (t.solicitante_nombre && t.solicitante_nombre.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (t.categoria_nombre && t.categoria_nombre.toLowerCase().includes(searchQuery.toLowerCase()));
+  const categoryOptions = useMemo(() => {
+    const map = new Map<number, string>();
+    tickets.forEach((t) => {
+      if (t.categoria_id && t.categoria_nombre) {
+        map.set(t.categoria_id, t.categoria_nombre);
+      }
+    });
+    return Array.from(map.entries())
+      .map(([id, nombre]) => ({ id, nombre }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre));
+  }, [tickets]);
 
-    if (!matchesSearch) return false;
+  const technicianOptions = useMemo(() => {
+    const map = new Map<number, string>();
+    tickets.forEach((t) => {
+      if (t.tecnico_id && t.tecnico_nombre) {
+        map.set(t.tecnico_id, t.tecnico_nombre);
+      }
+    });
+    return Array.from(map.entries())
+      .map(([id, nombre]) => ({ id, nombre }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre));
+  }, [tickets]);
 
-    if (filterRating === 'RATED') {
-      return (t.encuesta_puntuacion || 0) > 0;
-    }
-    if (filterRating === 'UNRATED') {
-      return !t.encuesta_puntuacion || t.encuesta_puntuacion === 0;
-    }
-    if (filterRating === '5_STAR') {
-      return t.encuesta_puntuacion === 5;
-    }
+  const filteredTickets = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return tickets.filter((t) => {
+      if (q) {
+        const hay = [
+          t.codigo_correlativo,
+          t.titulo,
+          t.solicitante_nombre,
+          t.solicitante_dependencia,
+          t.categoria_nombre,
+          getAttendedByLabel(t),
+          t.solucion_detalle,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
 
-    return true;
-  });
+      if (filterCategoryId !== 'ALL' && String(t.categoria_id) !== filterCategoryId) {
+        return false;
+      }
+
+      if (filterTechnicianId !== 'ALL') {
+        const matchesMain = String(t.tecnico_id) === filterTechnicianId;
+        const matchesSupport = Boolean(
+          t.tecnicos_adicionales?.some((a) => String(a.id) === filterTechnicianId)
+        );
+        if (!matchesMain && !matchesSupport) return false;
+      }
+
+      if (dateFrom || dateTo) {
+        const ymd = toLimaYmd(t.fecha_resolucion || t.actualizado_en);
+        if (!ymd) return false;
+        if (dateFrom && ymd < dateFrom) return false;
+        if (dateTo && ymd > dateTo) return false;
+      }
+
+      if (filterRating === 'RATED') return (t.encuesta_puntuacion || 0) > 0;
+      if (filterRating === 'UNRATED') return !t.encuesta_puntuacion || t.encuesta_puntuacion === 0;
+      if (filterRating === '5_STAR') return t.encuesta_puntuacion === 5;
+
+      return true;
+    });
+  }, [tickets, searchQuery, filterCategoryId, filterTechnicianId, dateFrom, dateTo, filterRating]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, filterRating, filterCategoryId, filterTechnicianId, dateFrom, dateTo, tickets.length]);
+
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() ||
+    filterRating !== 'ALL' ||
+    filterCategoryId !== 'ALL' ||
+    filterTechnicianId !== 'ALL' ||
+    dateFrom ||
+    dateTo
+  );
+
+  const clearFilters = () => {
+    setSearchQuery('');
+    setFilterRating('ALL');
+    setFilterCategoryId('ALL');
+    setFilterTechnicianId('ALL');
+    setDateFrom('');
+    setDateTo('');
+  };
+
+  const totalPages = Math.max(1, Math.ceil(filteredTickets.length / itemsPerPage));
+  const paginatedTickets = useMemo(() => {
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * itemsPerPage;
+    return filteredTickets.slice(start, start + itemsPerPage);
+  }, [filteredTickets, currentPage, totalPages]);
 
   // Calculate KPIs
   const totalAttended = tickets.length;
@@ -107,41 +215,44 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
       ? (ratedTickets.reduce((acc, t) => acc + (t.encuesta_puntuacion || 0), 0) / ratedTickets.length).toFixed(1)
       : '5.0';
 
-  // Exportar Excel (CSV formateado en UTF-8)
-  const handleExportCSV = () => {
+  // Exportar Excel profesional (.xlsx via backend ExcelJS)
+  const handleExportExcel = async () => {
     if (filteredTickets.length === 0) return;
+    try {
+      setDownloadingExcel(true);
+      await api.downloadAttendedReportExcel({
+        search: searchQuery.trim() || undefined,
+        filterRating,
+        categoriaId: filterCategoryId !== 'ALL' ? Number(filterCategoryId) : undefined,
+        tecnicoId: filterTechnicianId !== 'ALL' ? Number(filterTechnicianId) : undefined,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+      });
+    } catch (err: any) {
+      console.error('Error al exportar Excel de atendidos:', err);
+      alert(err.message || 'No se pudo exportar el Excel profesional.');
+    } finally {
+      setDownloadingExcel(false);
+    }
+  };
 
-    const headers = [
-      'CÓDIGO',
-      'TÍTULO',
-      'SERVICIO / CATEGORÍA',
-      'SOLICITANTE',
-      'DEPENDENCIA',
-      'FECHA RESOLUCIÓN',
-      'SOLUCIÓN APLICADA',
-      ...(!isTechRole ? ['CALIFICACIÓN CSAT (1-5)'] : []),
-    ];
-
-    const rows = filteredTickets.map((t) => [
-      `"${t.codigo_correlativo}"`,
-      `"${(t.titulo || '').replace(/"/g, '""')}"`,
-      `"${(t.categoria_nombre || '').replace(/"/g, '""')}"`,
-      `"${(t.solicitante_nombre || '').replace(/"/g, '""')}"`,
-      `"${(t.solicitante_dependencia || '').replace(/"/g, '""')}"`,
-      `"${t.fecha_resolucion ? new Date(t.fecha_resolucion).toLocaleDateString('es-PE') : ''}"`,
-      `"${(t.solucion_detalle || '').replace(/"/g, '""')}"`,
-      ...(!isTechRole ? [`"${t.encuesta_puntuacion || 'Sin calificar'}"`] : []),
-    ]);
-
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `reporte_atendidos_${user?.nombres || 'usuario'}_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const handleDownloadPdf = async () => {
+    try {
+      setDownloadingPdf(true);
+      await api.downloadAttendedReportPdf({
+        search: searchQuery.trim() || undefined,
+        filterRating,
+        categoriaId: filterCategoryId !== 'ALL' ? Number(filterCategoryId) : undefined,
+        tecnicoId: filterTechnicianId !== 'ALL' ? Number(filterTechnicianId) : undefined,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+      });
+    } catch (err: any) {
+      console.error('Error al descargar PDF de atendidos:', err);
+      alert(err.message || 'No se pudo descargar el reporte PDF.');
+    } finally {
+      setDownloadingPdf(false);
+    }
   };
 
   const handlePrintReport = () => {
@@ -197,54 +308,133 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar por código (OTIC-2026-...), título, solicitante o categoría..."
-            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-unalm-500 font-medium"
-          />
+      <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar por código, título, solicitante, servicio o especialista..."
+              className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-unalm-500 font-medium"
+            />
+          </div>
+
+          {/* Botones de Reporte PDF y Excel */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              disabled={downloadingExcel || filteredTickets.length === 0}
+              title="Descargar libro Excel (.xlsx) institucional con formato profesional"
+              className="px-3.5 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-2xl text-xs font-bold transition-all shadow-2xs flex items-center space-x-1.5 cursor-pointer disabled:opacity-40"
+            >
+              {downloadingExcel ? <Loader2 className="w-4 h-4 animate-spin text-emerald-600" /> : <FileSpreadsheet className="w-4 h-4 text-emerald-600" />}
+              <span>{downloadingExcel ? 'Generando Excel...' : 'Exportar Excel (.xlsx)'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={downloadingPdf || filteredTickets.length === 0}
+              title="Descargar Reporte Oficial en PDF"
+              className="px-3.5 py-2.5 bg-unalm-600 hover:bg-unalm-700 text-white border border-unalm-700 rounded-2xl text-xs font-bold transition-all shadow-2xs flex items-center space-x-1.5 cursor-pointer disabled:opacity-40"
+            >
+              {downloadingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              <span>{downloadingPdf ? 'Generando PDF...' : 'Descargar PDF'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handlePrintReport}
+              title="Vista Previa / Imprimir"
+              className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs font-bold transition-all shadow-2xs flex items-center space-x-1.5 cursor-pointer"
+            >
+              <Printer className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+              <span>Vista Previa</span>
+            </button>
+          </div>
         </div>
 
-        {/* Calificación filter (Oculto para rol técnico) */}
-        {!isTechRole && (
-          <div className="flex items-center space-x-2 shrink-0">
-            <Filter className="w-4 h-4 text-slate-400 shrink-0" />
+        {/* Filtros avanzados para reportes */}
+        <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+          <div className="flex items-center space-x-1.5 text-slate-500 dark:text-slate-400 font-bold">
+            <Filter className="w-3.5 h-3.5" />
+            <span>Filtros:</span>
+          </div>
+
+          <div className="flex items-center space-x-1.5">
+            <span className="text-[11px] font-semibold text-slate-500">Desde:</span>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200"
+            />
+          </div>
+
+          <div className="flex items-center space-x-1.5">
+            <span className="text-[11px] font-semibold text-slate-500">Hasta:</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200"
+            />
+          </div>
+
+          <select
+            value={filterCategoryId}
+            onChange={(e) => setFilterCategoryId(e.target.value)}
+            className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 max-w-[220px]"
+          >
+            <option value="ALL">Todos los Servicios</option>
+            {categoryOptions.map((c) => (
+              <option key={c.id} value={String(c.id)}>
+                {c.nombre}
+              </option>
+            ))}
+          </select>
+
+          {(!isTechRole || technicianOptions.length > 1) && (
+            <select
+              value={filterTechnicianId}
+              onChange={(e) => setFilterTechnicianId(e.target.value)}
+              className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 max-w-[220px]"
+            >
+              <option value="ALL">Todos los Especialistas</option>
+              {technicianOptions.map((tec) => (
+                <option key={tec.id} value={String(tec.id)}>
+                  {tec.nombre}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {!isTechRole && (
             <select
               value={filterRating}
               onChange={(e) => setFilterRating(e.target.value)}
-              className="px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-unalm-500"
+              className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200"
             >
               <option value="ALL">Todas las Calificaciones</option>
-              <option value="5_STAR">⭐ Solo 5 Estrellas (Excelente)</option>
-              <option value="RATED">Con Calificación de Usuario</option>
+              <option value="5_STAR">⭐ Solo 5 Estrellas</option>
+              <option value="RATED">Con Calificación</option>
               <option value="UNRATED">Sin Calificar Aún</option>
             </select>
-          </div>
-        )}
+          )}
 
-        {/* Botones de Reporte PDF y Excel */}
-        <div className="flex items-center space-x-2 shrink-0">
-          <button
-            onClick={handleExportCSV}
-            title="Exportar listado a Excel (.csv)"
-            className="px-3.5 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-2xl text-xs font-bold transition-all shadow-2xs flex items-center space-x-1.5 cursor-pointer"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-            <span>Exportar Excel</span>
-          </button>
-
-          <button
-            onClick={handlePrintReport}
-            title="Imprimir o Guardar en PDF"
-            className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded-2xl text-xs font-bold transition-all shadow-2xs flex items-center space-x-1.5 cursor-pointer"
-          >
-            <Printer className="w-4 h-4 text-slate-600" />
-            <span>Reporte PDF</span>
-          </button>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl text-xs font-bold inline-flex items-center space-x-1 cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Limpiar</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -287,7 +477,7 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
                   </td>
                 </tr>
               ) : (
-                filteredTickets.map((t) => (
+                paginatedTickets.map((t) => (
                   <tr
                     key={t.id}
                     onClick={() => onSelectTicketDetail(t.id, t.codigo_correlativo, t.estado)}
@@ -337,15 +527,18 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
                       </div>
                     </td>
 
-                    <td className="py-3 px-2.5 text-slate-600 dark:text-slate-300 font-medium whitespace-nowrap">
-                      <div className="flex items-center space-x-1 text-[11px]">
+                    <td className="py-3 px-2.5 text-slate-600 dark:text-slate-300 font-medium">
+                      <div className="flex items-center space-x-1 text-[11px] whitespace-nowrap">
                         <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                         <span>
                           {t.fecha_resolucion
-                            ? new Date(t.fecha_resolucion).toLocaleDateString('es-PE')
-                            : new Date(t.actualizado_en).toLocaleDateString('es-PE')}
+                            ? new Date(t.fecha_resolucion).toLocaleDateString('es-PE', { timeZone: 'America/Lima' })
+                            : new Date(t.actualizado_en).toLocaleDateString('es-PE', { timeZone: 'America/Lima' })}
                         </span>
                       </div>
+                      <p className="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold truncate mt-0.5" title={`Atendido por: ${getAttendedByLabel(t)}`}>
+                        Por: {getAttendedByLabel(t)}
+                      </p>
                     </td>
 
                     <td className="py-3 px-3 min-w-0 text-slate-600 dark:text-slate-300">
@@ -415,7 +608,7 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
               <p className="font-bold text-slate-600 dark:text-slate-400 text-xs">No se encontraron tickets atendidos con los filtros actuales.</p>
             </div>
           ) : (
-            filteredTickets.map((t) => (
+            paginatedTickets.map((t) => (
               <div
                 key={t.id}
                 onClick={() => onSelectTicketDetail(t.id, t.codigo_correlativo, t.estado)}
@@ -459,10 +652,18 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
                       <span className="truncate">{t.solicitante_dependencia}</span>
                     </div>
                   )}
-                  <div className="flex items-center space-x-1 text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
-                    <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                    <span>
-                      Resuelto el: {t.fecha_resolucion ? new Date(t.fecha_resolucion).toLocaleDateString('es-PE') : new Date(t.actualizado_en).toLocaleDateString('es-PE')}
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
+                    <div className="flex items-center space-x-1">
+                      <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                      <span>
+                        Resuelto el:{' '}
+                        {t.fecha_resolucion
+                          ? new Date(t.fecha_resolucion).toLocaleDateString('es-PE', { timeZone: 'America/Lima' })
+                          : new Date(t.actualizado_en).toLocaleDateString('es-PE', { timeZone: 'America/Lima' })}
+                      </span>
+                    </div>
+                    <span className="font-bold text-emerald-700 dark:text-emerald-400 truncate max-w-[55%]">
+                      Por: {getAttendedByLabel(t)}
                     </span>
                   </div>
                 </div>
@@ -492,13 +693,24 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
             ))
           )}
         </div>
+
+        {/* Paginación de 10 en 10 */}
+        {!loading && filteredTickets.length > 0 && (
+          <PaginationControls
+            currentPage={currentPage}
+            totalItems={filteredTickets.length}
+            itemsPerPage={itemsPerPage}
+            onPageChange={setCurrentPage}
+            itemLabel="requerimientos atendidos"
+          />
+        )}
       </div>
 
       {/* Modal de Vista Previa e Impresión Oficial del Reporte */}
       {showReportModal && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-[9999] overflow-y-auto bg-slate-950/85 backdrop-blur-md p-4 sm:p-6 flex flex-col items-center justify-start print:p-0 print:m-0 print:bg-white print:static"
-          style={{ margin: 0, top: 0, left: 0, right: 0, bottom: 0, width: '100vw', height: '100vh' }}
+          className="fixed inset-0 z-[9999] overflow-y-auto bg-slate-950/85 backdrop-blur-md p-4 sm:p-6 flex flex-col items-center justify-start print:p-0 print:m-0 print:bg-white print:static print:!h-auto print:!w-full print:overflow-visible"
+          style={{ margin: 0, top: 0, left: 0, right: 0, bottom: 0 }}
         >
           {/* Barra superior no imprimible */}
           <div className="w-full max-w-4xl bg-slate-900 border border-slate-700 p-4 rounded-2xl mb-4 flex items-center justify-between text-white shadow-2xl print:hidden shrink-0">
@@ -508,18 +720,30 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
             </div>
             <div className="flex items-center space-x-3">
               <button
-                onClick={() => window.print()}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md transition-all flex items-center space-x-1.5 cursor-pointer"
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={downloadingPdf || filteredTickets.length === 0}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md transition-all flex items-center space-x-1.5 cursor-pointer disabled:opacity-40"
               >
-                <Printer className="w-4 h-4" />
-                <span>Imprimir / Guardar en PDF</span>
+                {downloadingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                <span>{downloadingPdf ? 'Generando PDF...' : 'Descargar PDF'}</span>
               </button>
               <button
-                onClick={handleExportCSV}
+                type="button"
+                onClick={() => window.print()}
                 className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold border border-slate-600 transition-all flex items-center space-x-1.5 cursor-pointer"
               >
+                <Printer className="w-4 h-4" />
+                <span>Imprimir</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                disabled={downloadingExcel || filteredTickets.length === 0}
+                className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-bold border border-slate-600 transition-all flex items-center space-x-1.5 cursor-pointer disabled:opacity-40"
+              >
                 <Download className="w-4 h-4 text-emerald-400" />
-                <span>Excel (.csv)</span>
+                <span>{downloadingExcel ? 'Generando...' : 'Excel (.xlsx)'}</span>
               </button>
               <button
                 onClick={() => setShowReportModal(false)}
@@ -612,17 +836,18 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
               <thead>
                 <tr className="bg-slate-100 text-slate-900 font-bold text-left border-b border-slate-400">
                   <th className="border border-slate-300 p-2 w-8 text-center">N°</th>
-                  <th className="border border-slate-300 p-2 w-28">CÓDIGO</th>
-                  <th className="border border-slate-300 p-2 w-24">FECHA RES.</th>
-                  <th className="border border-slate-300 p-2 w-44">SOLICITANTE & ÁREA</th>
-                  <th className="border border-slate-300 p-2 w-36">SERVICIO</th>
+                  <th className="border border-slate-300 p-2 w-24">CÓDIGO</th>
+                  <th className="border border-slate-300 p-2 w-20">FECHA RES.</th>
+                  <th className="border border-slate-300 p-2 w-36">SOLICITANTE & ÁREA</th>
+                  <th className="border border-slate-300 p-2 w-28">SERVICIO</th>
+                  <th className="border border-slate-300 p-2 w-32">ATENDIDO POR</th>
                   <th className="border border-slate-300 p-2">INFORME TÉCNICO / SOLUCIÓN APLICADA</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredTickets.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="border border-slate-300 p-6 text-center text-slate-500 italic">
+                    <td colSpan={7} className="border border-slate-300 p-6 text-center text-slate-500 italic">
                       No se encontraron requerimientos atendidos bajo los criterios seleccionados.
                     </td>
                   </tr>
@@ -642,6 +867,9 @@ export const TechnicianAttendedTicketsPage: React.FC<TechnicianAttendedTicketsPa
                       </td>
                       <td className="border border-slate-300 p-2 font-medium text-slate-800">
                         {t.categoria_nombre || 'Soporte Técnico'}
+                      </td>
+                      <td className="border border-slate-300 p-2 font-semibold text-emerald-900">
+                        {getAttendedByLabel(t)}
                       </td>
                       <td className="border border-slate-300 p-2 font-normal text-slate-800">
                         <p className="font-semibold text-slate-900 mb-0.5">{t.titulo}</p>

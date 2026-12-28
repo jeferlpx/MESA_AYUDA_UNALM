@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { ServiceCategory, Technician } from '../types';
 import { Modal } from '../components/Modal';
-import { SvgIconPicker, getServiceIconComponent } from '../components/SvgIconPicker';
+import { SvgIconPicker, ServiceIconAvatar } from '../components/SvgIconPicker';
+import { CatalogBannerCustomizer } from '../components/CatalogBannerCustomizer';
 import {
   Plus,
   Layers,
@@ -342,6 +343,9 @@ export const AdminCatalogPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Personalizador del Banner del Catálogo de Servicios (Degradado o Imagen) */}
+      <CatalogBannerCustomizer />
+
       {/* Module Filter Tabs */}
       <div className="flex items-center space-x-2 bg-slate-100 p-1.5 rounded-2xl overflow-x-auto">
         <button
@@ -429,7 +433,6 @@ export const AdminCatalogPage: React.FC = () => {
                 categories
                   .filter((c) => activeModuleFilter === 'ALL' || c.modulo === activeModuleFilter)
                   .map((c, index) => {
-                    const IconComp = getServiceIconComponent(c.icono);
                     const isSG = c.modulo === 'SERVICIOS_GENERALES';
                     return (
                       <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors">
@@ -461,13 +464,7 @@ export const AdminCatalogPage: React.FC = () => {
                         </td>
 
                         <td className="py-3 px-3">
-                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center border shadow-2xs ${
-                            isSG
-                              ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800'
-                              : 'bg-unalm-50 dark:bg-emerald-950/50 text-unalm-600 dark:text-emerald-400 border-unalm-200 dark:border-emerald-800'
-                          }`}>
-                            <IconComp className="w-5 h-5" />
-                          </div>
+                          <ServiceIconAvatar icon={c.icono} isSG={isSG} size="sm" />
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
                           <span className={`px-2 py-0.5 text-[10px] font-extrabold rounded-md border ${
@@ -568,14 +565,12 @@ export const AdminCatalogPage: React.FC = () => {
             categories
               .filter((c) => activeModuleFilter === 'ALL' || c.modulo === activeModuleFilter)
               .map((c, index, arr) => {
-                const IconComponent = getServiceIconComponent(c.icono);
+                const isSGMobile = c.modulo === 'SERVICIOS_GENERALES';
                 return (
                   <div key={c.id} className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-xs space-y-3">
                     <div className="flex items-start justify-between gap-2.5">
                       <div className="flex items-center space-x-3 min-w-0">
-                        <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
-                          <IconComponent className="w-5 h-5 text-amber-600" />
-                        </div>
+                        <ServiceIconAvatar icon={c.icono} isSG={isSGMobile} size="sm" />
                         <div className="min-w-0">
                           <h4 className="font-bold text-slate-900 text-sm leading-tight truncate">{c.nombre}</h4>
                           <span className="font-mono text-[10px] text-slate-400 block truncate">{c.codigo}</span>

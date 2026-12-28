@@ -23,6 +23,8 @@ import {
   ChevronRight,
   PanelLeftClose,
   PanelLeft,
+  Sparkles,
+  HardDrive,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -44,6 +46,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { user, hasRole } = useAuth();
   const [pendingSurveysCount, setPendingSurveysCount] = useState<number>(0);
+  const [canAccessEett, setCanAccessEett] = useState<boolean>(false);
 
   const handleTabClick = (tab: string) => {
     onTabChange(tab);
@@ -71,6 +74,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
     if (user?.id) {
       checkPendingSurveys();
+      api.getEettConfig()
+        .then((res) => {
+          if (isMounted && res.success && res.data) {
+            setCanAccessEett(Boolean(res.data.canAccess));
+          }
+        })
+        .catch(() => {});
       const timer = setInterval(checkPendingSurveys, 15000);
       return () => {
         isMounted = false;
@@ -354,6 +364,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
               Building2,
               'text-amber-600 dark:text-amber-400',
               'bg-gradient-to-r from-amber-600 to-orange-600 shadow-amber-700/20 dark:shadow-amber-950/40'
+            )}
+
+          {/* 14. Generador Inteligente de Especificaciones Técnicas (EE.TT. - Fase 1: Solo Admin General, luego configurable en BD) */}
+          {(isSuperAdmin || canAccessEett) &&
+            renderNavItem(
+              'eett-generator',
+              'Generador EE.TT. (IA)',
+              Sparkles,
+              'text-emerald-600 dark:text-emerald-400',
+              'bg-gradient-to-r from-emerald-600 to-teal-700 shadow-emerald-700/20 dark:shadow-emerald-950/40'
+            )}
+
+          {/* 15. Explorador FileServer & Almacenamiento (Solo Administrador General) */}
+          {isSuperAdmin &&
+            renderNavItem(
+              'admin-fileserver',
+              'FileServer & Archivos',
+              HardDrive,
+              'text-sky-600 dark:text-sky-400',
+              'bg-gradient-to-r from-sky-600 to-blue-700 shadow-sky-700/20 dark:shadow-sky-950/40'
             )}
         </nav>
       </div>

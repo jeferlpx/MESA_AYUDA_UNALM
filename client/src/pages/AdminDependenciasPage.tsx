@@ -3,6 +3,7 @@ import { api } from '../services/api';
 import { DependenciaUNALM } from '../types';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
+import { PaginationControls } from '../components/PaginationControls';
 import {
   Building2,
   Plus,
@@ -30,6 +31,8 @@ export const AdminDependenciasPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVO' | 'INACTIVO'>('ALL');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const itemsPerPage = 10;
 
   // Create / Edit Modal
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -84,6 +87,17 @@ export const AdminDependenciasPage: React.FC = () => {
       );
     });
   }, [dependencias, search, categoryFilter, statusFilter]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, categoryFilter, statusFilter, dependencias.length]);
+
+  const paginatedDependencias = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredDependencias.length / itemsPerPage));
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * itemsPerPage;
+    return filteredDependencias.slice(start, start + itemsPerPage);
+  }, [filteredDependencias, currentPage]);
 
   const stats = useMemo(() => {
     const total = dependencias.length;
@@ -197,7 +211,7 @@ export const AdminDependenciasPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 w-full max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 animate-in fade-in duration-300">
+    <div className="space-y-6 w-full max-w-[1600px] mx-auto px-3 sm:px-6 py-4 sm:py-6 animate-in fade-in duration-300">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -314,16 +328,16 @@ export const AdminDependenciasPage: React.FC = () => {
       {/* Table */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse min-w-[780px]">
+          <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-slate-100/90 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold border-b border-slate-200 dark:border-slate-700 select-none">
-                <th className="py-3.5 px-4 w-[7%] text-center">ORDEN</th>
-                <th className="py-3.5 px-4 w-[38%]">FACULTAD, DEPENDENCIA O UNIDAD ORGÁNICA</th>
-                <th className="py-3.5 px-4 w-[24%]">CATEGORÍA / ÓRGANO PADRE</th>
-                <th className="py-3.5 px-4 w-[9%]">SIGLA</th>
-                <th className="py-3.5 px-4 w-[8%] text-center">USUARIOS</th>
-                <th className="py-3.5 px-4 w-[8%] text-center">ESTADO</th>
-                <th className="py-3.5 px-4 text-right">ACCIONES</th>
+                <th className="py-3.5 px-3 w-[7%] text-center">ORDEN</th>
+                <th className="py-3.5 px-3 w-[35%]">FACULTAD, DEPENDENCIA O UNIDAD ORGÁNICA</th>
+                <th className="py-3.5 px-3 w-[22%]">CATEGORÍA / ÓRGANO PADRE</th>
+                <th className="py-3.5 px-3 w-[9%]">SIGLA</th>
+                <th className="py-3.5 px-3 w-[8%] text-center">USUARIOS</th>
+                <th className="py-3.5 px-3 w-[8%] text-center">ESTADO</th>
+                <th className="py-3.5 px-3 w-[11%] text-right">ACCIONES</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -343,7 +357,7 @@ export const AdminDependenciasPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                filteredDependencias.map((dep) => (
+                paginatedDependencias.map((dep) => (
                   <tr
                     key={dep.id}
                     className={`transition-colors ${
@@ -427,12 +441,13 @@ export const AdminDependenciasPage: React.FC = () => {
           </table>
         </div>
 
-        <div className="px-5 py-3 bg-slate-50/70 dark:bg-slate-950/40 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between">
-          <span>
-            Mostrando <strong className="text-slate-800 dark:text-slate-200">{filteredDependencias.length}</strong> de{' '}
-            <strong className="text-slate-800 dark:text-slate-200">{dependencias.length}</strong> unidades orgánicas
-          </span>
-        </div>
+        <PaginationControls
+          currentPage={currentPage}
+          totalItems={filteredDependencias.length}
+          itemsPerPage={itemsPerPage}
+          onPageChange={setCurrentPage}
+          itemLabel="unidades orgánicas"
+        />
       </div>
 
       {/* Modal: Crear / Editar Dependencia */}

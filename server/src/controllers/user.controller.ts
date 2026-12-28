@@ -21,6 +21,7 @@ export class UserController {
           telefono: t.telefono,
           fotoPerfil: t.foto_perfil,
           rol: t.rol_codigo,
+          roles: t.roles || [t.rol_codigo],
           promedioCalificacion: t.promedio_calificacion ?? 5.0,
           totalCalificaciones: t.total_calificaciones ?? 0,
           totalResueltos: t.total_resueltos ?? 0,
@@ -90,6 +91,7 @@ export class UserController {
           temaPreferido: user.tema_preferido === 'dark' ? 'dark' : 'light',
           debeCambiarPassword: Boolean(user.debe_cambiar_password),
           correoPendiente: Boolean(user.correo_pendiente),
+          puedeDerivarArea: Boolean(user.puede_derivar_area),
           promedioCalificacion: user.promedio_calificacion ?? 5.0,
           totalCalificaciones: user.total_calificaciones ?? 0,
           totalResueltos: user.total_resueltos ?? 0,
@@ -147,6 +149,7 @@ export class UserController {
         totalResueltos: updatedUser.total_resueltos ?? 0,
         debeCambiarPassword: Boolean(updatedUser.debe_cambiar_password),
         correoPendiente: Boolean(updatedUser.correo_pendiente),
+        puedeDerivarArea: Boolean(updatedUser.puede_derivar_area),
       };
 
       return res.json({
@@ -215,7 +218,7 @@ export class UserController {
 
   static async createUser(req: AuthenticatedRequest, res: Response) {
     try {
-      const { nombres, apellidos, email, password, rolId, rolesIds, facultadDependencia, cargo, telefono, anexo, fotoPerfil } = req.body;
+      const { nombres, apellidos, email, password, rolId, rolesIds, facultadDependencia, cargo, telefono, anexo, fotoPerfil, puedeDerivarArea } = req.body;
 
       if (!nombres || !apellidos || !email || !password || !rolId || !facultadDependencia) {
         return res.status(400).json({ success: false, message: 'Faltan campos obligatorios para registrar usuario' });
@@ -253,6 +256,7 @@ export class UserController {
         telefono,
         anexo,
         fotoPerfil,
+        puedeDerivarArea: Boolean(puedeDerivarArea),
       });
 
       return res.status(201).json({
@@ -290,6 +294,7 @@ export class UserController {
           cargo: u.cargo,
           debeCambiarPassword: Boolean(u.debe_cambiar_password),
           correoPendiente: Boolean(u.correo_pendiente),
+          puedeDerivarArea: Boolean(u.puede_derivar_area),
           telefono: u.telefono,
           anexo: u.anexo,
           fotoPerfil: u.foto_perfil,
@@ -299,6 +304,9 @@ export class UserController {
           estado: u.estado,
           ultimoAcceso: u.ultimo_acceso,
           creadoEn: u.creado_en,
+          fechaRegistroAd: (u as any).fecha_registro_ad || u.creado_en,
+          adUsername: (u as any).ad_username || null,
+          editadoManualAdmin: Boolean((u as any).editado_manual_admin),
         })),
       });
     } catch (error) {
@@ -329,6 +337,7 @@ export class UserController {
           cargo: user.cargo,
           debeCambiarPassword: Boolean(user.debe_cambiar_password),
           correoPendiente: Boolean(user.correo_pendiente),
+          puedeDerivarArea: Boolean(user.puede_derivar_area),
           telefono: user.telefono,
           anexo: user.anexo,
           fotoPerfil: user.foto_perfil,
@@ -348,7 +357,7 @@ export class UserController {
   static async updateUser(req: AuthenticatedRequest, res: Response) {
     try {
       const id = parseInt(req.params.id, 10);
-      const { nombres, apellidos, email, rolId, rolesIds, facultadDependencia, cargo, telefono, anexo, fotoPerfil, estado } = req.body;
+      const { nombres, apellidos, email, rolId, rolesIds, facultadDependencia, cargo, telefono, anexo, fotoPerfil, estado, puedeDerivarArea } = req.body;
 
       const user = await UserModel.findById(id);
       if (!user) {
@@ -357,6 +366,17 @@ export class UserController {
 
       if (email && !email.toLowerCase().startsWith('sin_correo_') && !validateUnalmEmail(email)) {
         return res.status(400).json({ success: false, message: 'El correo debe ser @lamolina.edu.pe' });
+      }
+
+      const normalizedNewEmail = (email || user.email).toLowerCase().trim();
+      if (normalizedNewEmail !== user.email.toLowerCase().trim()) {
+        const duplicateOwner = await UserModel.findByEmail(normalizedNewEmail);
+        if (duplicateOwner && duplicateOwner.id !== id) {
+          return res.status(409).json({
+            success: false,
+            message: `El correo ${normalizedNewEmail} ya está asignado a otro usuario: ${duplicateOwner.nombres} ${duplicateOwner.apellidos} (ID #${duplicateOwner.id}).`,
+          });
+        }
       }
 
       let cleanTelefono = user.telefono;
@@ -373,11 +393,14 @@ export class UserController {
       }
 
       const parsedRolesIds = Array.isArray(rolesIds) ? rolesIds.map((r: any) => parseInt(r, 10)).filter((r: number) => !isNaN(r)) : undefined;
+      const inferredAdUsername = user.email?.includes('@')
+        ? user.email.split('@')[0].toLowerCase().trim()
+        : null;
 
       await UserModel.updateUser(id, {
         nombres: nombres || user.nombres,
         apellidos: apellidos || user.apellidos,
-        email: email || user.email,
+        email: normalizedNewEmail,
         rolId: rolId ? parseInt(rolId, 10) : user.rol_id,
         rolesIds: parsedRolesIds,
         facultadDependencia: facultadDependencia || user.facultad_dependencia,
@@ -386,14 +409,22 @@ export class UserController {
         anexo: anexo !== undefined ? anexo : user.anexo,
         fotoPerfil: fotoPerfil !== undefined ? fotoPerfil : user.foto_perfil,
         estado: estado || user.estado,
+        puedeDerivarArea: puedeDerivarArea !== undefined ? Boolean(puedeDerivarArea) : undefined,
+        preserveAdUsername: inferredAdUsername,
       });
 
       return res.json({
         success: true,
-        message: 'Usuario actualizado exitosamente',
+        message: 'Usuario actualizado exitosamente (datos protegidos frente a futuras sincronizaciones AD)',
       });
-    } catch (error) {
-      return res.status(500).json({ success: false, message: 'Error al actualizar usuario' });
+    } catch (error: any) {
+      console.error('[UserController.updateUser error]:', error);
+      return res.status(500).json({
+        success: false,
+        message: error?.code === 'ER_DUP_ENTRY'
+          ? 'El correo electrónico ya se encuentra registrado en otra cuenta.'
+          : (error?.message || 'Error al actualizar usuario'),
+      });
     }
   }
 

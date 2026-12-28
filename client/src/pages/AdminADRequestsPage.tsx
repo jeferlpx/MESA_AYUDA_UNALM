@@ -3,6 +3,7 @@ import { api } from '../services/api';
 import { SolicitudCuentaAD } from '../types';
 import { useToast } from '../components/Toast';
 import { Modal } from '../components/Modal';
+import { PaginationControls } from '../components/PaginationControls';
 import {
   UserPlus,
   Search,
@@ -32,6 +33,8 @@ export const AdminADRequestsPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [search, setSearch] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'TODOS' | 'PENDIENTE' | 'CREADO' | 'RECHAZADO'>('TODOS');
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const itemsPerPage = 10;
 
   // Detail Modal
   const [selectedRequest, setSelectedRequest] = useState<SolicitudCuentaAD | null>(null);
@@ -62,14 +65,23 @@ export const AdminADRequestsPage: React.FC = () => {
   };
 
   useEffect(() => {
+    setCurrentPage(1);
     loadData();
   }, [statusFilter]);
 
   // Handle Search submit
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setCurrentPage(1);
     loadData();
   };
+
+  const paginatedRequests = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(requests.length / itemsPerPage));
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * itemsPerPage;
+    return requests.slice(start, start + itemsPerPage);
+  }, [requests, currentPage]);
 
   // KPIs
   const stats = useMemo(() => {
@@ -170,7 +182,7 @@ export const AdminADRequestsPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-6 max-w-[1680px] w-full mx-auto px-2 sm:px-4 pb-12 min-w-0 overflow-hidden">
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl shadow-xs border border-slate-200/80 dark:border-slate-800">
         <div className="flex items-center space-x-3.5">
@@ -327,147 +339,201 @@ export const AdminADRequestsPage: React.FC = () => {
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-slate-100/90 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 font-black border-b border-slate-200 dark:border-slate-700 select-none">
-                  <th className="py-3 px-4 w-[60px]">#</th>
-                  <th className="py-3 px-4">Solicitante</th>
-                  <th className="py-3 px-4">DNI</th>
-                  <th className="py-3 px-4">Condición</th>
-                  <th className="py-3 px-4">Correo Contacto</th>
-                  <th className="py-3 px-4">Facultad / Dependencia</th>
-                  <th className="py-3 px-4">Celular / Anexo</th>
-                  <th className="py-3 px-4">Fecha y Hora</th>
-                  <th className="py-3 px-4 text-center">Estado</th>
-                  <th className="py-3 px-4 text-right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {requests.map((r) => (
-                  <tr
-                    key={r.id}
-                    className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
-                  >
-                    <td className="py-3.5 px-4 font-mono font-bold text-slate-400">{r.id}</td>
-
-                    <td className="py-3.5 px-4 font-semibold text-slate-900 dark:text-white">
-                      <div className="flex items-center space-x-2.5">
-                        <div className="w-7 h-7 rounded-full bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-teal-300 flex items-center justify-center font-black text-xs shrink-0">
-                          {r.nombre_completo.charAt(0).toUpperCase()}
+          <>
+            {/* Tabla Desktop — Encapsulada para verse completa sin scroll horizontal */}
+            <div className="hidden lg:block w-full">
+              <table className="w-full table-fixed text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-100/90 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 font-black border-b border-slate-200 dark:border-slate-700 select-none text-[11px]">
+                    <th className="py-3 px-2.5 w-[18%]">SOLICITANTE / DNI</th>
+                    <th className="py-3 px-2 w-[9%]">CONDICIÓN</th>
+                    <th className="py-3 px-2.5 w-[16%]">CORREO CONTACTO</th>
+                    <th className="py-3 px-2.5 w-[17%]">FACULTAD / DEPENDENCIA</th>
+                    <th className="py-3 px-2 w-[11%]">CELULAR / ANEXO</th>
+                    <th className="py-3 px-2 w-[9%]">FECHA</th>
+                    <th className="py-3 px-2 w-[9%] text-center">ESTADO</th>
+                    <th className="py-3 px-2.5 w-[11%] text-right">ACCIONES</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {paginatedRequests.map((r) => (
+                    <tr
+                      key={r.id}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors group"
+                    >
+                      <td className="py-3 px-2.5 min-w-0">
+                        <div className="flex items-center space-x-2 min-w-0">
+                          <div className="w-7 h-7 rounded-full bg-teal-100 dark:bg-teal-950 text-teal-700 dark:text-teal-300 flex items-center justify-center font-black text-xs shrink-0">
+                            {r.nombre_completo.charAt(0).toUpperCase()}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <span className="font-bold text-slate-900 dark:text-white block truncate text-[11px]" title={r.nombre_completo}>
+                              {r.nombre_completo}
+                            </span>
+                            <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400 block">
+                              #{r.id} • DNI: {r.dni}
+                            </span>
+                          </div>
                         </div>
-                        <span className="font-bold">{r.nombre_completo}</span>
-                      </div>
-                    </td>
+                      </td>
 
-                    <td className="py-3.5 px-4 font-mono text-slate-700 dark:text-slate-300">
-                      {r.dni}
-                    </td>
-
-                    <td className="py-3.5 px-4">
-                      <span className="inline-block px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-[11px] border border-slate-200/80 dark:border-slate-700">
-                        {r.condicion}
-                      </span>
-                    </td>
-
-                    <td className="py-3.5 px-4 font-medium text-slate-600 dark:text-slate-300">
-                      <a
-                        href={`mailto:${r.email}`}
-                        className="text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1"
-                      >
-                        <Mail className="w-3 h-3 shrink-0" />
-                        <span className="truncate max-w-[180px]">{r.email}</span>
-                      </a>
-                    </td>
-
-                    <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
-                      <div className="flex items-center gap-1 max-w-[200px] truncate" title={r.facultad_dependencia}>
-                        <Building className="w-3 h-3 text-slate-400 shrink-0" />
-                        <span className="truncate">{r.facultad_dependencia}</span>
-                      </div>
-                    </td>
-
-                    <td className="py-3.5 px-4 font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                      <div className="flex items-center gap-1">
-                        <Phone className="w-3 h-3 text-slate-400 shrink-0" />
-                        <span>{r.celular}</span>
-                        {r.anexo && <span className="text-slate-400 text-[10px]">(Anx: {r.anexo})</span>}
-                      </div>
-                    </td>
-
-                    <td className="py-3.5 px-4 whitespace-nowrap text-slate-600 dark:text-slate-400 font-medium text-[11px]">
-                      <div className="flex items-center gap-1">
-                        <Calendar className="w-3 h-3 text-slate-400 shrink-0" />
-                        <span>
-                          {new Date(r.creado_en).toLocaleString('es-PE', {
-                            day: '2-digit',
-                            month: '2-digit',
-                            year: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                            second: '2-digit',
-                          })}
+                      <td className="py-3 px-2">
+                        <span className="inline-block px-1.5 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-[10px] border border-slate-200/80 dark:border-slate-700 truncate max-w-full" title={r.condicion}>
+                          {r.condicion}
                         </span>
-                      </div>
-                    </td>
+                      </td>
 
-                    <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                          r.estado === 'PENDIENTE'
-                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300/80 animate-pulse'
-                            : r.estado === 'CREADO'
-                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300/80'
-                            : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-300/80'
-                        }`}
-                      >
-                        {r.estado === 'PENDIENTE' && <Clock className="w-3 h-3 mr-1" />}
-                        {r.estado === 'CREADO' && <CheckCircle2 className="w-3 h-3 mr-1" />}
-                        {r.estado === 'RECHAZADO' && <XCircle className="w-3 h-3 mr-1" />}
-                        <span>{r.estado}</span>
-                      </span>
-                    </td>
+                      <td className="py-3 px-2.5 min-w-0 font-medium text-slate-600 dark:text-slate-300">
+                        <a
+                          href={`mailto:${r.email}`}
+                          className="text-teal-600 dark:text-teal-400 hover:underline flex items-center gap-1 min-w-0"
+                          title={r.email}
+                        >
+                          <Mail className="w-3 h-3 shrink-0" />
+                          <span className="truncate text-[11px]">{r.email}</span>
+                        </a>
+                      </td>
 
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end space-x-1.5">
+                      <td className="py-3 px-2.5 min-w-0 text-slate-600 dark:text-slate-300">
+                        <div className="flex items-center gap-1 min-w-0" title={r.facultad_dependencia}>
+                          <Building className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span className="truncate text-[11px]">{r.facultad_dependencia}</span>
+                        </div>
+                      </td>
+
+                      <td className="py-3 px-2 font-mono text-slate-700 dark:text-slate-300 text-[11px]">
+                        <div className="flex items-center gap-1 truncate">
+                          <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span>{r.celular}</span>
+                        </div>
+                        {r.anexo && <span className="text-slate-400 text-[10px] block pl-4">Anx: {r.anexo}</span>}
+                      </td>
+
+                      <td className="py-3 px-2 text-slate-600 dark:text-slate-400 font-medium text-[10.5px]">
+                        <span className="block">
+                          {new Date(r.creado_en).toLocaleDateString('es-PE', { timeZone: 'America/Lima' })}
+                        </span>
+                        <span className="text-slate-400 font-mono text-[10px]">
+                          {new Date(r.creado_en).toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </td>
+
+                      <td className="py-3 px-2 text-center">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-wider ${
+                            r.estado === 'PENDIENTE'
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300/80 animate-pulse'
+                              : r.estado === 'CREADO'
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300/80'
+                              : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-300/80'
+                          }`}
+                        >
+                          {r.estado === 'PENDIENTE' && <Clock className="w-2.5 h-2.5 mr-1 shrink-0" />}
+                          {r.estado === 'CREADO' && <CheckCircle2 className="w-2.5 h-2.5 mr-1 shrink-0" />}
+                          {r.estado === 'RECHAZADO' && <XCircle className="w-2.5 h-2.5 mr-1 shrink-0" />}
+                          <span>{r.estado}</span>
+                        </span>
+                      </td>
+
+                      <td className="py-3 px-2.5 text-right">
+                        <div className="flex items-center justify-end space-x-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedRequest(r);
+                              setIsDetailModalOpen(true);
+                            }}
+                            className="px-2 py-1 text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            Ver Ficha
+                          </button>
+
+                          {r.estado === 'PENDIENTE' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenStatusModal(r, 'CREADO')}
+                                title="Marcar como cuenta creada en AD"
+                                className="p-1 text-emerald-700 dark:text-emerald-300 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 rounded-lg transition-colors cursor-pointer"
+                              >
+                                <CheckCircle2 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenStatusModal(r, 'RECHAZADO')}
+                                title="Desestimar o rechazar solicitud"
+                                className="p-1 text-rose-700 dark:text-rose-300 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/50 rounded-lg transition-colors cursor-pointer"
+                              >
+                                <XCircle className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Vista Tarjetas Móvil / Tablet */}
+            <div className="lg:hidden divide-y divide-slate-100 dark:divide-slate-800">
+              {paginatedRequests.map((r) => (
+                <div key={r.id} className="p-4 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-bold text-slate-900 dark:text-white block truncate">{r.nombre_completo}</span>
+                      <span className="font-mono text-[10px] text-slate-500">#{r.id} • DNI: {r.dni} • {r.condicion}</span>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-800">{r.estado}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-600 dark:text-slate-300 space-y-0.5">
+                    <p className="truncate">{r.email}</p>
+                    <p className="truncate">{r.facultad_dependencia}</p>
+                    <p className="font-mono">{r.celular} {r.anexo ? `(Anx: ${r.anexo})` : ''}</p>
+                  </div>
+                  <div className="flex justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedRequest(r);
+                        setIsDetailModalOpen(true);
+                      }}
+                      className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 rounded-lg font-bold text-xs cursor-pointer"
+                    >
+                      Ver Ficha
+                    </button>
+                    {r.estado === 'PENDIENTE' && (
+                      <>
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedRequest(r);
-                            setIsDetailModalOpen(true);
-                          }}
-                          className="px-2.5 py-1 text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                          onClick={() => handleOpenStatusModal(r, 'CREADO')}
+                          className="px-2.5 py-1 bg-emerald-50 text-emerald-700 rounded-lg font-bold text-xs cursor-pointer"
                         >
-                          Ver Ficha
+                          Crear
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenStatusModal(r, 'RECHAZADO')}
+                          className="px-2.5 py-1 bg-rose-50 text-rose-700 rounded-lg font-bold text-xs cursor-pointer"
+                        >
+                          Rechazar
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
 
-                        {r.estado === 'PENDIENTE' && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenStatusModal(r, 'CREADO')}
-                              title="Marcar como cuenta creada en AD"
-                              className="p-1 text-emerald-700 dark:text-emerald-300 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/50 rounded-lg transition-colors cursor-pointer"
-                            >
-                              <CheckCircle2 className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenStatusModal(r, 'RECHAZADO')}
-                              title="Desestimar o rechazar solicitud"
-                              className="p-1 text-rose-700 dark:text-rose-300 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/50 rounded-lg transition-colors cursor-pointer"
-                            >
-                              <XCircle className="w-4 h-4" />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+            <PaginationControls
+              currentPage={currentPage}
+              totalItems={requests.length}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setCurrentPage}
+              itemLabel="solicitudes de cuenta AD"
+            />
+          </>
         )}
       </div>
 
