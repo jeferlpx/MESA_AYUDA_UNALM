@@ -4,6 +4,7 @@ import { api, getAssetUrl } from '../services/api';
 import { Ticket, TicketAdjunto, TicketHistorial, TicketComment, Technician, TicketComplejidad } from '../types';
 import { StatusBadge, UrgencyBadge, ComplexityBadge } from '../components/Badge';
 import { TicketTimeline } from '../components/TicketTimeline';
+import { TicketAuditTimeline } from '../components/TicketAuditTimeline';
 import { TechnicianProfileModal } from '../components/TechnicianProfileModal';
 import { ServiceRequestModal } from '../components/ServiceRequestModal';
 import { WorkOrderModal } from '../components/WorkOrderModal';
@@ -181,14 +182,16 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
             id: ev.id || idx + 1,
             ticket_id: ev.ticket_id || ticketId,
             evento: ev.evento || ev.accion || 'Actualización de Requerimiento',
+            accion: ev.accion,
+            valor_nuevo: ev.valor_nuevo,
             detalles: ev.detalles || ev.valor_nuevo || '',
             usuario_nombre: ev.usuario_nombre || 'Sistema',
             creado_en: ev.creado_en || ev.fecha || new Date().toISOString(),
           }))
         );
 
-        // Si el usuario es Mesa de Ayuda, Admin o Especialista con permiso de derivar, cargar especialistas técnicos disponibles
-        if (hasRole('MESA_AYUDA', 'MESA_AYUDA_SG', 'ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG') || user?.puedeDerivarArea) {
+        // Si el usuario es Mesa de Ayuda, Admin o Especialista técnico, cargar especialistas disponibles para derivación con bitácora
+        if (hasRole('MESA_AYUDA', 'MESA_AYUDA_SG', 'ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG') || user?.puedeDerivarArea) {
           api.getTechnicians(res.data.ticket?.modulo ? { modulo: res.data.ticket.modulo } : undefined)
             .then((techRes) => {
               if (techRes.success) setTechnicians(techRes.data);
@@ -454,6 +457,10 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
   const handleConfirmAreaDeriveDetail = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!ticket || !deriveTechId) return;
+    if (deriveMotivo.trim().length < 5) {
+      toast.error('Debe registrar su bitácora del trabajo realizado o motivo de derivación (mínimo 5 caracteres).');
+      return;
+    }
     setSubmittingDerive(true);
     try {
       const res = await api.deriveTicket(
@@ -461,10 +468,16 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
         Number(deriveTechId),
         undefined,
         ticket.complejidad || 'BAJA',
-        deriveMotivo.trim() || undefined
+        deriveMotivo.trim(),
+        undefined,
+        true
       );
       if (res.success) {
-        toast.success('Ticket derivado a colega de tu área de especialidad.', 'Derivación Exitosa');
+        const returnedToReported = Boolean((res as any).returnedToReported);
+        toast.success(
+          res.message || 'Avance registrado en bitácora y ticket derivado al siguiente especialista.',
+          returnedToReported ? 'Devuelto a REPORTADO' : 'Derivación con Bitácora'
+        );
         setIsAreaDeriveModalOpen(false);
         setDeriveTechId('');
         setDeriveMotivo('');
@@ -510,7 +523,7 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
   );
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-3 sm:px-4 pt-0 sm:pt-1 pb-6 space-y-4 min-w-0 overflow-hidden">
+    <div className="w-full max-w-6xl mx-auto px-1 sm:px-2 pt-0 pb-5 space-y-3 min-w-0 overflow-hidden animate-soft-fade-up">
       {/* Top Actions Bar (Documentos SG, Resolver, Reabrir) */}
       {hasTopActions && (
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -539,19 +552,35 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
             </>
           )}
 
-          {/* Botón Resolver para el técnico asignado */}
+          {/* Botón Resolver & Derivar con Bitácora para el técnico asignado */}
           {canResolve && (
-            <button
-              onClick={() => setIsResolveModalOpen(true)}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:brightness-110 text-white text-xs font-extrabold shadow-md hover:-translate-y-[1px] active:scale-95 transition-all duration-150 flex items-center space-x-2 cursor-pointer"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Resolver y Cerrar Atención</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeriveTechId('');
+                  setDeriveMotivo('');
+                  setIsAreaDeriveModalOpen(true);
+                }}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:brightness-110 text-white text-xs font-extrabold shadow-md hover:-translate-y-[1px] active:scale-95 transition-all duration-150 flex items-center space-x-2 cursor-pointer"
+                title="Registrar bitácora de lo avanzado y derivar a otro especialista"
+              >
+                <ArrowRightLeft className="w-4 h-4" />
+                <span>Derivar con Bitácora</span>
+              </button>
+
+              <button
+                onClick={() => setIsResolveModalOpen(true)}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:brightness-110 text-white text-xs font-extrabold shadow-md hover:-translate-y-[1px] active:scale-95 transition-all duration-150 flex items-center space-x-2 cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Resolver y Cerrar Atención</span>
+              </button>
+            </>
           )}
 
-          {/* Botón Derivar dentro de su área para especialista autorizado */}
-          {canDeriveInOwnAreaDetail && (
+          {/* Botón Derivar dentro de su área (solo si no está ya visible como canResolve) */}
+          {canDeriveInOwnAreaDetail && !canResolve && (
             <button
               type="button"
               onClick={() => {
@@ -636,14 +665,15 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
             <span className="text-xs font-bold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-xl">
               {ticket.categoria_nombre}
             </span>
-            <span className={`text-[11px] font-extrabold px-2.5 py-0.5 rounded-lg border ${
-              isSG ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800' : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+            <span className={`inline-flex items-center gap-1.5 text-[11px] font-extrabold px-2.5 py-0.5 rounded-lg border ${
+              isSG ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800' : 'bg-cyan-50 dark:bg-cyan-950/50 text-cyan-800 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800'
             }`}>
-              {isSG ? '🏗️ Servicios Generales' : '💻 Tecnologías de Información (OTIC)'}
+              {isSG ? <Building2 className="w-3.5 h-3.5 shrink-0" /> : <Laptop className="w-3.5 h-3.5 shrink-0" />}
+              <span>{isSG ? 'Servicios Generales' : 'Tecnologías de Información (OTIC)'}</span>
             </span>
             {Boolean(ticket.es_emergencia) && (
-              <span className="inline-flex items-center space-x-1.5 px-3 py-1 bg-red-100 text-red-700 dark:bg-red-950/70 dark:text-red-300 dark:border-red-800 border border-red-300 rounded-xl text-xs font-black shadow-xs animate-pulse">
-                <span>🚨</span>
+              <span className="inline-flex items-center space-x-1.5 px-3 py-1 bg-red-50 text-red-800 dark:bg-red-950/70 dark:text-red-200 dark:border-red-800 border border-red-300 rounded-xl text-xs font-black shadow-2xs">
+                <AlertOctagon className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" />
                 <span>EMERGENCIA / REGULARIZACIÓN</span>
               </span>
             )}
@@ -655,10 +685,10 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
             )}
           </div>
 
-          <div className="flex items-center space-x-2.5 text-xs text-slate-500 dark:text-slate-400 font-medium">
+          <div className="flex items-center space-x-2.5 text-xs text-slate-600 dark:text-slate-400 font-medium">
             <div className="flex items-center space-x-1.5">
-              <Clock className="w-4 h-4 text-slate-400" />
-              <span>
+              <Clock className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+              <span className="tabular-nums">
                 Registrado el {new Date(ticket.fecha_apertura).toLocaleDateString('es-PE', {
                   timeZone: 'America/Lima',
                   day: '2-digit',
@@ -924,6 +954,14 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
             fechaPrimeraRespuesta={ticket.fecha_asignacion || ticket.fecha_primera_respuesta}
             fechaRevisionTecnico={ticket.fecha_revision_tecnico}
             fechaResolucion={ticket.fecha_resolucion}
+            handoffs={historial
+              .filter((ev) => ev.evento?.toLowerCase().includes('pase') || ev.evento?.toLowerCase().includes('derivación') || ev.detalles?.includes('Bitácora:'))
+              .map((ev) => ({
+                id: ev.id,
+                detalles: ev.detalles || ev.evento || '',
+                usuario_nombre: ev.usuario_nombre,
+                creado_en: ev.creado_en || '',
+              }))}
           />
         </div>
       </div>
@@ -1162,50 +1200,51 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
       )}
 
       {/* Grid: 2 Columns Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
         {/* Left / Main Column: Details, Description, Attachments, Resolution */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 space-y-4 sm:space-y-5">
           {/* Description and Location Details */}
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all duration-200 space-y-4 relative overflow-hidden animate-soft-fade-up">
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-sky-500 via-blue-500 to-indigo-500" />
-            <h3 className="text-xs font-black text-slate-800 dark:text-slate-100 uppercase tracking-wider flex items-center space-x-2.5 border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shadow-2xs shrink-0">
-                <FileText className="w-3.5 h-3.5" />
+          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors duration-200 space-y-4 relative overflow-hidden">
+            <div className="absolute top-0 left-0 right-0 h-1 bg-cyan-600 dark:bg-cyan-500" />
+            <h3 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider flex items-center space-x-2.5 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+              <div className="w-7 h-7 rounded-lg bg-cyan-600 dark:bg-cyan-500/20 text-white dark:text-cyan-300 flex items-center justify-center shrink-0">
+                <FileText className="w-4 h-4" />
               </div>
               <span>Detalle del Requerimiento &amp; Ubicación</span>
             </h3>
 
             <div className="space-y-3">
               <div>
-                <span className="text-slate-400 font-bold block text-[11px] mb-1.5">Descripción:</span>
-                <div className="p-4 bg-gradient-to-br from-slate-50 to-sky-50/30 dark:from-slate-800/70 dark:to-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-700/80 text-xs text-slate-800 dark:text-slate-100 font-medium leading-relaxed whitespace-pre-line">
+                <span className="text-slate-600 dark:text-slate-400 font-bold block text-[11px] uppercase tracking-wide mb-1.5">Descripción del Requerimiento</span>
+                <div className="p-4 bg-slate-50/90 dark:bg-slate-800/70 rounded-xl border border-slate-200 dark:border-slate-700/80 border-l-4 border-l-cyan-600 dark:border-l-cyan-500 text-[13px] text-slate-900 dark:text-slate-100 font-medium leading-relaxed whitespace-pre-line">
                   {ticket.descripcion}
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-1">
-                <div className="p-3.5 bg-emerald-50/50 dark:bg-slate-800/60 rounded-2xl border border-emerald-200/70 dark:border-slate-700/80">
-                  <span className="text-emerald-700 dark:text-emerald-400 font-bold block text-[10.5px] uppercase tracking-wide">Ubicación Institucional</span>
-                  <div className="flex items-center space-x-2 mt-1">
-                    <Building2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                    <span className="font-bold text-slate-800 dark:text-slate-100">{ticket.ubicacion_oficina || ticket.solicitante_dependencia || 'Campus Universitario UNALM'}</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-0.5">
+                <div className="p-3.5 bg-slate-50/80 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700/80">
+                  <span className="text-emerald-800 dark:text-emerald-400 font-bold block text-[10.5px] uppercase tracking-wide">Ubicación Institucional</span>
+                  <div className="flex items-start space-x-2 mt-1.5">
+                    <Building2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                    <span className="font-bold text-slate-900 dark:text-slate-100 leading-snug">{ticket.ubicacion_oficina || ticket.solicitante_dependencia || 'Campus Universitario UNALM'}</span>
                   </div>
                 </div>
 
-                <div className="p-3.5 bg-sky-50/50 dark:bg-slate-800/60 rounded-2xl border border-sky-200/70 dark:border-slate-700/80">
-                  <span className="text-sky-700 dark:text-sky-400 font-bold block text-[10.5px] uppercase tracking-wide">Referencia del Incidente</span>
-                  <div className="flex items-center space-x-2 mt-1">
-                    <MapPin className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                    <span className="font-bold text-slate-800 dark:text-slate-100">{ticket.referencia_ubicacion || 'No especificada'}</span>
+                <div className="p-3.5 bg-slate-50/80 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700/80">
+                  <span className="text-cyan-800 dark:text-cyan-400 font-bold block text-[10.5px] uppercase tracking-wide">Referencia del Incidente</span>
+                  <div className="flex items-start space-x-2 mt-1.5">
+                    <MapPin className="w-4 h-4 text-cyan-600 dark:text-cyan-400 shrink-0 mt-0.5" />
+                    <span className="font-bold text-slate-900 dark:text-slate-100 leading-snug">{ticket.referencia_ubicacion || 'No especificada'}</span>
                   </div>
                 </div>
               </div>
 
               {/* SG Field Details (If SG) */}
               {isSG && (
-                <div className="mt-3 p-4 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 rounded-2xl space-y-3">
-                  <span className="text-xs font-black text-amber-900 dark:text-amber-200 uppercase tracking-wider block">
-                    🏗️ Logística Operativa en Terreno (Servicios Generales)
+                <div className="mt-3 p-4 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 rounded-xl space-y-3">
+                  <span className="text-xs font-black text-amber-900 dark:text-amber-200 uppercase tracking-wider flex items-center gap-1.5">
+                    <Building2 className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                    <span>Logística Operativa en Terreno (Servicios Generales)</span>
                   </span>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -1239,33 +1278,41 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
           </div>
 
           {/* Attachments & Evidences */}
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all duration-200 space-y-4 relative overflow-hidden animate-soft-fade-up">
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-500" />
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h3 className="text-xs font-black text-slate-800 dark:text-slate-100 uppercase tracking-wider flex items-center space-x-2.5">
-                <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center shadow-2xs shrink-0">
-                  <Paperclip className="w-3.5 h-3.5" />
+          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors duration-200 space-y-3.5 relative overflow-hidden">
+            <div className="absolute top-0 left-0 right-0 h-1 bg-indigo-600 dark:bg-indigo-500" />
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+              <h3 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider flex items-center space-x-2.5">
+                <div className="w-7 h-7 rounded-lg bg-indigo-600 dark:bg-indigo-500/20 text-white dark:text-indigo-300 flex items-center justify-center shrink-0">
+                  <Paperclip className="w-4 h-4" />
                 </div>
                 <span>Archivos Adjuntos &amp; Evidencias ({uniqueAdjuntos.length})</span>
               </h3>
 
-              <label className="px-3.5 py-1.5 bg-gradient-to-r from-indigo-500 to-violet-600 hover:brightness-110 text-white rounded-xl text-xs font-bold shadow-2xs hover:shadow-sm hover:-translate-y-[1px] active:scale-95 transition-all duration-150 flex items-center space-x-1.5 cursor-pointer">
-                <Upload className="w-3.5 h-3.5" />
-                <span>{uploadingFiles ? 'Subiendo...' : '+ Adjuntar archivos'}</span>
-                <input
-                  type="file"
-                  multiple
-                  onChange={handleFileUpload}
-                  disabled={uploadingFiles}
-                  className="hidden"
-                />
-              </label>
+              {!(hasRole('ESTADISTICA') && !hasRole('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG', 'SOLICITANTE')) && (
+                <label className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-2xs transition-colors duration-200 flex items-center space-x-1.5 cursor-pointer shrink-0">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{uploadingFiles ? 'Subiendo...' : 'Adjuntar archivos'}</span>
+                  <input
+                    type="file"
+                    multiple
+                    onChange={handleFileUpload}
+                    disabled={uploadingFiles}
+                    className="hidden"
+                  />
+                </label>
+              )}
             </div>
 
             {uniqueAdjuntos.length === 0 ? (
-              <p className="text-xs text-slate-400 italic py-3 text-center">
-                No se adjuntaron archivos a este requerimiento. Puede agregar fotos o documentos usando el botón "+ Adjuntar archivos".
-              </p>
+              <div className="py-6 px-4 text-center rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/30 space-y-1">
+                <Paperclip className="w-6 h-6 text-slate-400 dark:text-slate-500 mx-auto" />
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Sin archivos adjuntos aún
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Puedes agregar fotos, capturas o documentos con el botón superior.
+                </p>
+              </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {uniqueAdjuntos.map((adj) => {
@@ -1274,28 +1321,28 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
                   return (
                     <div
                       key={adj.id}
-                      className="p-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 rounded-2xl flex items-center justify-between gap-3 group hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                      className="p-3 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/80 rounded-xl flex items-center justify-between gap-3 group hover:bg-white dark:hover:bg-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors duration-200"
                     >
                       <div className="flex items-center space-x-2.5 truncate">
                         {isImage ? (
                           <div
                             onClick={() => setPreviewImage(fullUrl)}
-                            className="w-10 h-10 rounded-xl overflow-hidden bg-slate-200 dark:bg-slate-700 shrink-0 cursor-pointer border border-slate-300 dark:border-slate-600"
+                            className="w-10 h-10 rounded-lg overflow-hidden bg-slate-200 dark:bg-slate-700 shrink-0 cursor-pointer border border-slate-300 dark:border-slate-600"
                             title="Ver imagen completa"
                           >
                             <img src={fullUrl} alt={adj.nombre_original} className="w-full h-full object-cover" />
                           </div>
                         ) : (
-                          <div className="w-10 h-10 rounded-xl bg-slate-200 dark:bg-slate-700 flex items-center justify-center shrink-0 text-slate-600 dark:text-slate-300">
+                          <div className="w-10 h-10 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 flex items-center justify-center shrink-0 text-indigo-700 dark:text-indigo-300">
                             <FileText className="w-5 h-5" />
                           </div>
                         )}
 
                         <div className="truncate">
-                          <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate" title={adj.nombre_original}>
+                          <p className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate" title={adj.nombre_original}>
                             {adj.nombre_original}
                           </p>
-                          <span className="text-[10px] text-slate-400 font-mono">
+                          <span className="text-[11px] text-slate-600 dark:text-slate-400 font-mono tabular-nums">
                             {(adj.tamano_bytes / 1024).toFixed(1)} KB
                           </span>
                         </div>
@@ -1389,33 +1436,38 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
           )}
 
           {/* Solicitante Card */}
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all duration-200 space-y-3 relative overflow-hidden animate-soft-fade-up">
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 via-teal-500 to-sky-500" />
-            <h3 className="text-xs font-black text-slate-800 dark:text-slate-100 uppercase tracking-wider flex items-center space-x-2.5 border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-2xs shrink-0">
-                <User className="w-3.5 h-3.5" />
-              </div>
-              <span>Datos del Usuario Solicitante</span>
-            </h3>
+          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors duration-200 space-y-3.5 relative overflow-hidden">
+            <div className="absolute top-0 left-0 right-0 h-1 bg-emerald-600 dark:bg-emerald-500" />
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+              <h3 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider flex items-center space-x-2.5">
+                <div className="w-7 h-7 rounded-lg bg-emerald-600 dark:bg-emerald-500/20 text-white dark:text-emerald-300 flex items-center justify-center shrink-0">
+                  <User className="w-4 h-4" />
+                </div>
+                <span>Datos del Usuario Solicitante</span>
+              </h3>
+              <span className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-black text-xs flex items-center justify-center shrink-0">
+                {(ticket.solicitante_nombre || 'U').slice(0, 2).toUpperCase()}
+              </span>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-3 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                <span className="text-slate-400 font-bold block text-[10.5px] uppercase tracking-wide mb-0.5">Nombres &amp; Apellidos</span>
-                <span className="font-bold text-slate-900 dark:text-white text-sm">{ticket.solicitante_nombre}</span>
+              <div className="p-3 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
+                <span className="text-slate-600 dark:text-slate-400 font-bold block text-[10.5px] uppercase tracking-wide mb-0.5">Nombres &amp; Apellidos</span>
+                <span className="font-bold text-slate-900 dark:text-white text-sm leading-snug">{ticket.solicitante_nombre}</span>
               </div>
 
-              <div className="p-3 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                <span className="text-slate-400 font-bold block text-[10.5px] uppercase tracking-wide mb-0.5">Dependencia / Facultad</span>
-                <span className="font-bold text-slate-800 dark:text-slate-100">{ticket.solicitante_dependencia || 'Campus Universitario UNALM'}</span>
+              <div className="p-3 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
+                <span className="text-slate-600 dark:text-slate-400 font-bold block text-[10.5px] uppercase tracking-wide mb-0.5">Dependencia / Facultad</span>
+                <span className="font-bold text-slate-900 dark:text-slate-100 leading-snug">{ticket.solicitante_dependencia || 'Campus Universitario UNALM'}</span>
               </div>
 
-              <div className="p-3 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                <span className="text-slate-400 font-bold block text-[10.5px] uppercase tracking-wide mb-0.5">Correo Institucional</span>
-                <span className="font-semibold text-slate-700 dark:text-slate-200">{ticket.solicitante_email || 'No registrado'}</span>
+              <div className="p-3 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
+                <span className="text-slate-600 dark:text-slate-400 font-bold block text-[10.5px] uppercase tracking-wide mb-0.5">Correo Institucional</span>
+                <span className="font-semibold text-slate-900 dark:text-slate-200 break-all">{ticket.solicitante_email || 'No registrado'}</span>
               </div>
 
-              <div className="p-3 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                <span className="text-slate-400 font-bold block text-[10.5px] uppercase tracking-wide mb-0.5">Celular &amp; Anexo</span>
+              <div className="p-3 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
+                <span className="text-slate-600 dark:text-slate-400 font-bold block text-[10.5px] uppercase tracking-wide mb-0.5">Celular &amp; Anexo</span>
                 <div className="flex flex-wrap items-center gap-2 mt-0.5">
                   <span className="font-bold text-slate-900 dark:text-white tabular-nums">
                     {ticket.solicitante_telefono || 'Sin celular registrado'}
@@ -1430,8 +1482,8 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
               </div>
 
               {ticket.contacto_local && (
-                <div className="p-3 rounded-2xl bg-slate-50/80 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800">
-                  <span className="text-slate-400 font-bold block text-[10.5px] uppercase tracking-wide mb-0.5">Contacto de Referencia</span>
+                <div className="p-3 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
+                  <span className="text-slate-600 dark:text-slate-400 font-bold block text-[10.5px] uppercase tracking-wide mb-0.5">Contacto de Referencia</span>
                   <div className="flex flex-wrap items-center gap-2 mt-0.5">
                     <span className="font-bold text-slate-900 dark:text-white tabular-nums">{ticket.contacto_local}</span>
                     <WhatsAppButton
@@ -1444,10 +1496,10 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
               )}
 
               {ticket.horario_acceso && (
-                <div className="p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/60">
-                  <span className="text-amber-700 dark:text-amber-400 font-bold block text-[10.5px] uppercase tracking-wide mb-0.5">Horario Preferente de Atención</span>
+                <div className="p-3 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60">
+                  <span className="text-amber-800 dark:text-amber-400 font-bold block text-[10.5px] uppercase tracking-wide mb-0.5">Horario Preferente de Atención</span>
                   <div className="flex items-center space-x-1.5 mt-0.5">
-                    <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <Clock className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
                     <span className="font-bold text-slate-900 dark:text-amber-200">{ticket.horario_acceso}</span>
                   </div>
                 </div>
@@ -1457,13 +1509,13 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
         </div>
 
         {/* Right Column: Técnico Asignado & Trazabilidad / Historial */}
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-5">
           {/* Técnico Especialista Card */}
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all duration-200 space-y-4 relative overflow-hidden animate-soft-fade-up">
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-sky-500 via-indigo-500 to-violet-500" />
-            <h3 className="text-xs font-black text-slate-800 dark:text-slate-100 uppercase tracking-wider flex items-center space-x-2.5 border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-2xs shrink-0">
-                <Wrench className="w-3.5 h-3.5" />
+          <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-colors duration-200 space-y-3.5 relative overflow-hidden">
+            <div className="absolute top-0 left-0 right-0 h-1 bg-cyan-700 dark:bg-cyan-500" />
+            <h3 className="text-xs font-black text-slate-900 dark:text-slate-100 uppercase tracking-wider flex items-center space-x-2.5 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+              <div className="w-7 h-7 rounded-lg bg-cyan-700 dark:bg-cyan-500/20 text-white dark:text-cyan-300 flex items-center justify-center shrink-0">
+                <Wrench className="w-4 h-4" />
               </div>
               <span>Especialista Asignado</span>
             </h3>
@@ -1475,34 +1527,34 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
                     <img
                       src={getAssetUrl(ticket.tecnico_foto)}
                       alt={ticket.tecnico_nombre}
-                      className="w-12 h-12 rounded-full object-cover border-2 border-amber-300 shadow-xs"
+                      className="w-12 h-12 rounded-full object-cover border-2 border-cyan-200 dark:border-cyan-800 shadow-2xs shrink-0"
                     />
                   ) : (
-                    <div className="w-12 h-12 rounded-full bg-unalm-600 text-white font-black text-sm flex items-center justify-center shadow-xs">
+                    <div className="w-12 h-12 rounded-full bg-emerald-700 dark:bg-emerald-600 text-white font-black text-sm flex items-center justify-center shadow-2xs shrink-0">
                       {ticket.tecnico_nombre.slice(0, 2).toUpperCase()}
                     </div>
                   )}
 
-                  <div>
-                    <h4 className="font-extrabold text-slate-900 dark:text-white text-sm">{ticket.tecnico_nombre}</h4>
-                    <span className="text-[10px] font-extrabold text-unalm-700 dark:text-emerald-300 bg-unalm-50 dark:bg-emerald-950/60 border border-unalm-200 dark:border-emerald-800 px-2 py-0.5 rounded-full inline-block mt-0.5">
+                  <div className="min-w-0">
+                    <h4 className="font-extrabold text-slate-900 dark:text-white text-sm leading-snug">{ticket.tecnico_nombre}</h4>
+                    <span className="text-[10.5px] font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-full inline-block mt-1">
                       {isSG ? 'Especialista Serv. Generales' : 'Técnico Especialista OTIC'}
                     </span>
                   </div>
                 </div>
 
-                <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 space-y-1.5 font-medium">
+                <div className="p-3 rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 text-xs text-slate-700 dark:text-slate-300 space-y-2 font-medium">
                   {ticket.tecnico_email && (
-                    <div className="flex items-center space-x-2 truncate">
-                      <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="truncate">{ticket.tecnico_email}</span>
+                    <div className="flex items-center space-x-2 min-w-0">
+                      <Mail className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                      <span className="truncate text-slate-900 dark:text-slate-200">{ticket.tecnico_email}</span>
                     </div>
                   )}
                   {ticket.tecnico_telefono && (
                     <div className="flex items-center justify-between gap-2 pt-0.5">
                       <div className="flex items-center space-x-2">
-                        <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        <span className="font-semibold text-slate-800 dark:text-slate-100 tabular-nums">{ticket.tecnico_telefono}</span>
+                        <Phone className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                        <span className="font-bold text-slate-900 dark:text-slate-100 tabular-nums">{ticket.tecnico_telefono}</span>
                       </div>
                       <WhatsAppButton
                         phone={ticket.tecnico_telefono}
@@ -1516,7 +1568,7 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
                 <button
                   type="button"
                   onClick={() => setSelectedTechProfileId(ticket.tecnico_id!)}
-                  className="w-full mt-2 py-2.5 bg-gradient-to-r from-slate-800 to-slate-900 hover:from-emerald-600 hover:to-teal-600 text-white rounded-xl text-xs font-bold shadow-2xs hover:shadow-md hover:-translate-y-[1px] active:scale-[0.98] transition-all duration-200 flex items-center justify-center space-x-1.5 cursor-pointer"
+                  className="w-full py-2.5 bg-slate-900 hover:bg-cyan-700 dark:bg-cyan-600 dark:hover:bg-cyan-500 text-white rounded-xl text-xs font-bold shadow-2xs transition-colors duration-200 flex items-center justify-center space-x-1.5 cursor-pointer"
                 >
                   <Eye className="w-3.5 h-3.5" />
                   <span>Ver Récord del Especialista Principal</span>
@@ -1524,13 +1576,13 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
 
                 {/* EQUIPO DE APOYO TÉCNICO ASIGNADO (COMPLEJIDAD CRÍTICA) */}
                 {ticket.tecnicos_adicionales && ticket.tecnicos_adicionales.length > 0 && (
-                  <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-amber-900 flex items-center space-x-1">
-                        <Users className="w-3.5 h-3.5 text-amber-600" />
+                      <span className="text-[11px] font-bold text-amber-900 dark:text-amber-300 flex items-center space-x-1.5">
+                        <Users className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                         <span>Equipo de Apoyo Técnico</span>
                       </span>
-                      <span className="text-[10px] font-extrabold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-md border border-amber-300">
+                      <span className="text-[10px] font-extrabold text-amber-900 dark:text-amber-200 bg-amber-100 dark:bg-amber-950/60 px-2 py-0.5 rounded-md border border-amber-300 dark:border-amber-800">
                         +{ticket.tecnicos_adicionales.length} colaborador{ticket.tecnicos_adicionales.length > 1 ? 'es' : ''}
                       </span>
                     </div>
@@ -1538,7 +1590,7 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
                       {ticket.tecnicos_adicionales.map((coTec) => (
                         <div
                           key={coTec.id}
-                          className="flex items-center justify-between p-2 rounded-xl bg-amber-50/60 hover:bg-amber-100/60 border border-amber-200 transition-colors group"
+                          className="flex items-center justify-between p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100/70 dark:hover:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 transition-colors group"
                         >
                           <div
                             onClick={() => setSelectedTechProfileId(coTec.id)}
@@ -1549,19 +1601,19 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
                               <img
                                 src={getAssetUrl(coTec.foto_perfil)}
                                 alt={coTec.nombres}
-                                className="w-6 h-6 rounded-full object-cover border border-amber-300 shrink-0"
+                                className="w-7 h-7 rounded-full object-cover border border-amber-300 dark:border-amber-700 shrink-0"
                               />
                             ) : (
-                              <div className="w-6 h-6 rounded-full bg-amber-600 text-white font-bold text-[9px] flex items-center justify-center shrink-0">
+                              <div className="w-7 h-7 rounded-full bg-amber-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0">
                                 {coTec.nombres.slice(0, 2).toUpperCase()}
                               </div>
                             )}
                             <div className="truncate">
-                              <span className="text-xs font-bold text-slate-800 truncate block group-hover:text-amber-900">
+                              <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate block group-hover:text-amber-900 dark:group-hover:text-amber-200">
                                 {coTec.nombre_completo || `${coTec.nombres} ${coTec.apellidos}`}
                               </span>
                               {coTec.especialidad && (
-                                <span className="text-[10px] text-amber-800 block truncate">
+                                <span className="text-[10.5px] text-amber-800 dark:text-amber-300 block truncate">
                                   {coTec.especialidad}
                                 </span>
                               )}
@@ -1578,7 +1630,7 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
                             <button
                               type="button"
                               onClick={() => setSelectedTechProfileId(coTec.id)}
-                              className="p-1 text-amber-700 hover:text-amber-900 rounded"
+                              className="p-1.5 text-amber-800 dark:text-amber-300 hover:bg-amber-200/60 dark:hover:bg-amber-900/50 rounded-lg transition-colors cursor-pointer"
                               title="Ver perfil"
                             >
                               <Eye className="w-3.5 h-3.5" />
@@ -1612,171 +1664,10 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
           </div>
 
           {/* Historial / Trazabilidad & Línea de Vida */}
-          <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-md transition-all duration-200 space-y-4 relative overflow-hidden animate-soft-fade-up">
-            <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-violet-500 via-purple-500 to-pink-500" />
-            <h3 className="text-xs font-black text-slate-800 dark:text-white uppercase tracking-wider flex items-center space-x-2.5 border-b border-slate-100 dark:border-slate-800 pb-3">
-              <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-violet-500 to-purple-600 text-white flex items-center justify-center shadow-2xs shrink-0">
-                <Clock className="w-3.5 h-3.5" />
-              </div>
-              <span>Trazabilidad &amp; Línea de Vida</span>
-            </h3>
-
-            {historial.length === 0 ? (
-              <p className="text-xs text-slate-400 italic py-2 text-center">
-                Apertura inicial del requerimiento registrada en el sistema.
-              </p>
-            ) : (
-              <div className="space-y-4 relative before:absolute before:top-2 before:bottom-2 before:left-3 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-700">
-                {historial.map((ev) => {
-                  const isReopen = ev.accion === 'REAPERTURA_TICKET' || ev.evento?.toLowerCase().includes('reapertura');
-                  const isResolution = ev.evento?.toLowerCase().includes('resolución') || ev.detalles?.includes('RESUELTO') || ev.valor_nuevo?.includes('RESUELTO');
-
-                  if (isReopen) {
-                    const rawMotivo = ev.detalles || ev.valor_nuevo || '';
-                    const motivoText = rawMotivo.replace(/^(ASIGNADO\s*-\s*)?Motivo:\s*/i, '').trim();
-
-                    return (
-                      <div key={ev.id} className="relative pl-7 text-xs space-y-1.5 animate-in fade-in">
-                        <div className="absolute left-1 top-1 w-4 h-4 rounded-full bg-rose-600 border-2 border-white dark:border-slate-900 shadow-sm ring-2 ring-rose-200 dark:ring-rose-900/60 flex items-center justify-center">
-                          <RotateCcw className="w-2.5 h-2.5 text-white" />
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                            <span className="font-extrabold text-rose-900 dark:text-rose-300 text-xs flex items-center space-x-1">
-                              <span>Reapertura del Requerimiento</span>
-                            </span>
-                            <span className="px-2 py-0.5 text-[9px] font-black uppercase tracking-wider bg-rose-100 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200 border border-rose-300 dark:border-rose-700 rounded-md">
-                              Reaperturado
-                            </span>
-                          </div>
-                          <span className="text-[10px] text-slate-400 font-mono shrink-0">
-                            {new Date(ev.creado_en).toLocaleDateString('es-PE', {
-                              timeZone: 'America/Lima',
-                              day: '2-digit',
-                              month: '2-digit',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </span>
-                        </div>
-                        {ev.usuario_nombre && (
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                            Por: <strong className="text-slate-800 dark:text-slate-200">{ev.usuario_nombre}</strong>
-                          </p>
-                        )}
-                        <div className="p-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/70 rounded-2xl text-xs space-y-1.5 shadow-2xs">
-                          <span className="text-[11px] font-extrabold text-rose-900 dark:text-rose-200 flex items-center space-x-1.5">
-                            <AlertCircle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
-                            <span>Motivo de la Reapertura registrado por el usuario:</span>
-                          </span>
-                          <p className="text-xs font-semibold text-rose-950 dark:text-slate-100 bg-white/95 dark:bg-slate-900/90 p-2.5 rounded-xl border border-rose-200/80 dark:border-rose-800/60 leading-relaxed italic">
-                            "{motivoText || 'Reapertura registrada por el usuario'}"
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (isResolution) {
-                    let informeTecnicoText = '';
-
-                    if (ev.detalles) {
-                      const parts = ev.detalles.split(/(?:-|\n)\s*Informe Técnico:\s*/i);
-                      if (parts.length > 1) {
-                        informeTecnicoText = parts[1].trim();
-                      }
-                    }
-                    if (!informeTecnicoText && ticket.solucion_detalle) {
-                      informeTecnicoText = ticket.solucion_detalle;
-                    }
-
-                    return (
-                      <div key={ev.id} className="relative pl-7 text-xs space-y-1.5 animate-in fade-in">
-                        <div className="absolute left-1 top-1 w-4 h-4 rounded-full bg-emerald-600 border-2 border-white dark:border-slate-900 shadow-sm ring-2 ring-emerald-200 dark:ring-emerald-900/60 flex items-center justify-center">
-                          <CheckCircle2 className="w-2.5 h-2.5 text-white" />
-                        </div>
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center flex-wrap gap-2">
-                            <span className="font-extrabold text-emerald-900 dark:text-emerald-300 text-xs">
-                              Resolución del Requerimiento
-                            </span>
-                            <span className="px-2 py-0.5 text-[9px] font-black uppercase tracking-wider bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 rounded-md shrink-0">
-                              Resuelto
-                            </span>
-                          </div>
-                          <span className="text-[10px] text-slate-400 font-mono shrink-0 whitespace-nowrap">
-                            {new Date(ev.creado_en).toLocaleDateString('es-PE', {
-                              timeZone: 'America/Lima',
-                              day: '2-digit',
-                              month: '2-digit',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </span>
-                        </div>
-                        {ev.usuario_nombre && (
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                            Por: <strong className="text-slate-800 dark:text-slate-200">{ev.usuario_nombre}</strong>
-                          </p>
-                        )}
-                        <div className="p-3.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 rounded-2xl text-xs space-y-2.5 shadow-2xs">
-                          <div className="flex flex-wrap items-center justify-between gap-2.5">
-                            <span className="px-2.5 py-0.5 bg-emerald-100 dark:bg-emerald-900/70 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700 rounded-md text-[10px] font-black uppercase tracking-wider shrink-0 whitespace-nowrap">
-                              RESUELTO
-                            </span>
-                            <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                              Atención Técnica Concluida
-                            </span>
-                          </div>
-                          {informeTecnicoText ? (
-                            <div className="space-y-1.5 pt-2 border-t border-emerald-200/70 dark:border-emerald-800/60">
-                              <span className="text-[11px] font-extrabold text-emerald-900 dark:text-emerald-200 flex items-center space-x-1.5">
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                                <span>Informe Técnico / Trabajo Finalizado por el Especialista:</span>
-                              </span>
-                              <p className="text-xs font-medium text-emerald-950 dark:text-slate-100 bg-white/95 dark:bg-slate-900/90 p-2.5 rounded-xl border border-emerald-200/80 dark:border-emerald-800/60 leading-relaxed whitespace-pre-line">
-                                {informeTecnicoText}
-                              </p>
-                            </div>
-                          ) : (
-                            <p className="text-xs text-slate-500 dark:text-slate-400 italic">Atención completada satisfactoriamente.</p>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <div key={ev.id} className="relative pl-7 text-xs space-y-1">
-                      <div className="absolute left-1.5 top-1 w-3.5 h-3.5 rounded-full bg-unalm-600 border-2 border-white dark:border-slate-900 shadow-2xs" />
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-slate-800 dark:text-slate-100">{ev.evento}</span>
-                        <span className="text-[10px] text-slate-400 font-mono shrink-0">
-                          {new Date(ev.creado_en).toLocaleDateString('es-PE', {
-                            timeZone: 'America/Lima',
-                            day: '2-digit',
-                            month: '2-digit',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </span>
-                      </div>
-                      {ev.usuario_nombre && (
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
-                          Por: {ev.usuario_nombre}
-                        </p>
-                      )}
-                      {ev.detalles && (
-                        <p className="text-[11px] text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/70 p-2 rounded-xl border border-slate-200 dark:border-slate-700 leading-relaxed">
-                          {ev.detalles}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <TicketAuditTimeline
+            historial={historial}
+            fallbackSolution={ticket.solucion_detalle}
+          />
         </div>
       </div>
 
@@ -2167,56 +2058,86 @@ export const TicketDetailPage: React.FC<TicketDetailPageProps> = ({ ticketId, on
         </Modal>
       )}
 
-      {/* Modal: Derivar Ticket dentro de su Área (Especialista con permiso especial) */}
+      {/* Modal: Derivar Ticket con Bitácora de Avance (Cualquier especialista asignado) */}
       {isAreaDeriveModalOpen && ticket && (
         <Modal
           isOpen={isAreaDeriveModalOpen}
           onClose={() => !submittingDerive && setIsAreaDeriveModalOpen(false)}
-          title="Derivar Ticket dentro de mi Área de Especialidad"
-          maxWidth="md"
+          title="Derivar Ticket con Bitácora de Avance"
+          subtitle={`Ticket ${ticket.codigo_correlativo} • Registra tu intervención antes de pasar al siguiente especialista`}
+          maxWidth="lg"
+          accentBarClassName="bg-gradient-to-r from-indigo-500 via-purple-500 to-sky-500"
+          headerAccent={
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center shadow-sm">
+              <ArrowRightLeft className="w-4 h-4" />
+            </div>
+          }
         >
           <form onSubmit={handleConfirmAreaDeriveDetail} className="space-y-4">
-            <div className="p-3 bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 rounded-2xl text-xs text-purple-900 dark:text-purple-200">
-              Permiso especial habilitado: solo puedes derivar este requerimiento a otros colegas de tu misma área de especialidad ({ownAreaPeers.length} disponibles).
+            <div className="p-3.5 bg-indigo-50/90 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-2xl text-xs text-indigo-900 dark:text-indigo-200 leading-relaxed">
+              Tu avance quedará registrado en la <strong>línea de vida y trazabilidad</strong> del mismo ticket. El nuevo especialista recibirá la notificación y tendrá su propio ciclo (<em>Asignado → Revisado por Técnico → Solución Aplicada</em>).
             </div>
+
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                Especialista de Destino (*)
+              <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-200 mb-1.5">
+                Especialista de Destino (cualquier área) (*)
               </label>
               <SearchableTechnicianSelect
-                technicians={ownAreaPeers as any}
+                technicians={technicians.filter((t) => t.id !== user?.id) as any}
                 selectedTechId={deriveTechId}
                 onSelect={(id) => setDeriveTechId(id)}
-                placeholder="Seleccionar especialista de tu área..."
+                placeholder="Buscar especialista de Redes, Soporte, Desarrollo..."
               />
+              {(() => {
+                const selectedTarget = technicians.find((t) => t.id === deriveTechId);
+                if (!selectedTarget) return null;
+                const rolesList = selectedTarget.roles && selectedTarget.roles.length > 0 ? selectedTarget.roles : [selectedTarget.rol];
+                const isMesa = rolesList.some((r) => ['MESA_AYUDA', 'MESA_AYUDA_SG'].includes(String(r)));
+                if (!isMesa) return null;
+                return (
+                  <div className="mt-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-[11px] text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>{`${selectedTarget.nombres} ${selectedTarget.apellidos}`}</strong> tiene rol de <strong>Mesa de Ayuda</strong>. Al derivar, este ticket regresará automáticamente a la bandeja <strong>REPORTADO</strong> sin técnico asignado para su nueva asignación.
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
+
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                Motivo de Derivación
+              <label className="block text-xs font-extrabold text-slate-700 dark:text-slate-200 mb-1.5">
+                Bitácora de Trabajo Realizado &amp; Qué Queda Pendiente (*)
               </label>
               <textarea
-                rows={2}
+                rows={4}
+                required
                 value={deriveMotivo}
                 onChange={(e) => setDeriveMotivo(e.target.value)}
-                placeholder="Indique el motivo de la reasignación..."
-                className="w-full p-2.5 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                placeholder="Ej: Se culminó el trabajo de cableado estructurado y habilitación de punto de red. Se deriva a Redes para configurar carpetas compartidas..."
+                className="w-full p-3 border border-slate-300 dark:border-slate-700 rounded-xl text-xs bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500"
               />
+              <p className="text-[10.5px] text-slate-400 mt-1">
+                Mínimo 5 caracteres. Esta bitácora será visible para el siguiente técnico y en la trazabilidad.
+              </p>
             </div>
+
             <div className="flex justify-end space-x-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               <button
                 type="button"
                 disabled={submittingDerive}
                 onClick={() => setIsAreaDeriveModalOpen(false)}
-                className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold rounded-xl cursor-pointer"
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold rounded-xl cursor-pointer transition-colors"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                disabled={submittingDerive || !deriveTechId}
-                className="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold rounded-xl shadow-md disabled:opacity-50 cursor-pointer"
+                disabled={submittingDerive || !deriveTechId || deriveMotivo.trim().length < 5}
+                className="px-5 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:brightness-110 text-white text-xs font-extrabold rounded-xl shadow-md disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
               >
-                {submittingDerive ? 'Derivando...' : 'Confirmar Derivación'}
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+                <span>{submittingDerive ? 'Derivando...' : 'Registrar Bitácora y Derivar'}</span>
               </button>
             </div>
           </form>

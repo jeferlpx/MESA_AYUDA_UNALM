@@ -22,7 +22,7 @@ const ALLOWED_TYPES = ['INCIDENTE', 'SOLICITUD_SERVICIO', 'MANTENIMIENTO_PREVENT
 
 function assertTicketAccess(user: UserTokenPayload, ticket: TicketDB): string | null {
   const roles = getUserRoles(user);
-  if (roles.includes('ADMIN')) return null;
+  if (roles.includes('ADMIN') || roles.includes('ESTADISTICA')) return null;
 
   const isTechOnly =
     roles.some((r) => ['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG'].includes(r)) &&
@@ -163,7 +163,7 @@ export class TicketController {
     const roles = getUserRoles(user);
     const isTechOnly =
       roles.some((r) => ['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG'].includes(r)) &&
-      !roles.some((r) => ['ADMIN', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'SUPERVISOR', 'SUPERVISOR_SG'].includes(r));
+      !roles.some((r) => ['ADMIN', 'ESTADISTICA', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'SUPERVISOR', 'SUPERVISOR_SG'].includes(r));
 
     const parsedCatId = categoriaId ? parsePositiveInt(categoriaId) : undefined;
     const parsedTecId = isTechOnly ? user.id : (tecnicoId ? parsePositiveInt(tecnicoId) : undefined);
@@ -384,6 +384,10 @@ export class TicketController {
           case 'REVISION_TECNICO':
             evento = 'Revisión Técnica Iniciada';
             detalles = log.valor_nuevo || 'El especialista técnico revisó el detalle del requerimiento asignado.';
+            break;
+          case 'DERIVACION_TICKET':
+            evento = 'Pase / Derivación con Bitácora';
+            detalles = log.valor_nuevo || 'El requerimiento fue derivado a otro especialista técnico.';
             break;
           case 'CAMBIO_ESTADO':
             if (log.valor_nuevo === 'RESUELTO' || log.valor_nuevo?.startsWith('RESUELTO')) {
@@ -1293,17 +1297,18 @@ export class TicketController {
 
       const isMesaAdminSup = hasAnyRole(req.user, ['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG']);
       const hasSpecialistRole = hasAnyRole(req.user, ['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG']);
+      const { nuevoTecnicoId, nuevaCategoriaId, nuevaComplejidad, motivo, nuevosTecnicosAdicionalesIds, conBitacora } = req.body;
+      const isHandoffWithLog = Boolean(conBitacora);
 
-      if (!isMesaAdminSup && (!hasSpecialistRole || !req.user.puede_derivar_area)) {
+      if (!isMesaAdminSup && !hasSpecialistRole) {
         return res.status(403).json({
           success: false,
-          message: 'No tiene permisos habilitados para derivar tickets. Solicite autorización al Administrador General.',
+          message: 'No tiene permisos habilitados para derivar tickets.',
         });
       }
 
       const ticketId = parsePositiveInt(req.params.id);
       if (!ticketId) return res.status(400).json({ success: false, message: 'ID de ticket inválido' });
-      const { nuevoTecnicoId, nuevaCategoriaId, nuevaComplejidad, motivo, nuevosTecnicosAdicionalesIds } = req.body;
       const parsedNuevoTecId = parsePositiveInt(nuevoTecnicoId);
 
       if (!parsedNuevoTecId) {
@@ -1322,31 +1327,98 @@ export class TicketController {
         return res.status(400).json({ success: false, message: 'No se puede derivar un ticket que ya ha sido resuelto.' });
       }
 
+      const isAssignedToActor =
+        ticket.tecnico_id === req.user.id ||
+        Boolean((ticket as any).tecnicos_asignados?.some((a: any) => a.id === req.user!.id)) ||
+        Boolean((ticket as any).tecnicos_adicionales?.some((a: any) => a.id === req.user!.id));
+
+      // Un especialista sin permiso especial solo puede derivar si está asignado y registra bitácora obligatoria
+      if (!isMesaAdminSup && !isHandoffWithLog && !req.user.puede_derivar_area) {
+        return res.status(403).json({
+          success: false,
+          message: 'No tiene permisos habilitados para derivar tickets sin bitácora de atención.',
+        });
+      }
+
+      if (!isMesaAdminSup && isHandoffWithLog) {
+        if (!isAssignedToActor) {
+          return res.status(403).json({
+            success: false,
+            message: 'Solo el especialista actualmente asignado puede registrar bitácora y derivar este ticket.',
+          });
+        }
+        if (!String(motivo || '').trim() || String(motivo || '').trim().length < 5) {
+          return res.status(400).json({
+            success: false,
+            message: 'Debe registrar la bitácora del trabajo realizado o motivo del pase (mínimo 5 caracteres).',
+          });
+        }
+      }
+
       const nuevoTecUser = await UserModel.findById(parsedNuevoTecId);
       if (!nuevoTecUser || nuevoTecUser.estado !== 'ACTIVO') {
         return res.status(404).json({ success: false, message: 'El especialista de destino no existe o no se encuentra activo.' });
       }
 
-      // REGLA: Un especialista con permiso 'puede_derivar_area' SOLO puede derivar a otro especialista de su MISMA área/especialidad
+      const targetAllRoles = [
+        nuevoTecUser.rol_codigo,
+        ...(nuevoTecUser.roles || []),
+      ].filter(Boolean);
+      const isTargetMesaAyuda = targetAllRoles.some((r) =>
+        ['MESA_AYUDA', 'MESA_AYUDA_SG'].includes(r)
+      );
+
+      // Si es derivación simple por 'puede_derivar_area' (sin bitácora de pase técnico) y el destino NO es Mesa de Ayuda,
+      // restringir a la misma especialidad.
+      // Si es pase con bitácora (conBitacora = true), permitir derivar a cualquier especialista activo (ej. Soporte -> Redes).
       let effectiveCategoriaId = nuevaCategoriaId ? parseInt(nuevaCategoriaId, 10) : undefined;
       if (!isMesaAdminSup) {
-        const specialistRoles = ['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG'];
-        const actorSpecialties = getUserRoles(req.user).filter((r) => specialistRoles.includes(r));
-        const targetRoles = [
-          nuevoTecUser.rol_codigo,
-          ...(nuevoTecUser.roles || []),
-        ].filter(Boolean);
+        if (!isHandoffWithLog && !isTargetMesaAyuda) {
+          const specialistRoles = ['TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG'];
+          const actorSpecialties = getUserRoles(req.user).filter((r) => specialistRoles.includes(r));
 
-        const sharesSameSpecialty = actorSpecialties.some((sr) => targetRoles.includes(sr));
-        if (!sharesSameSpecialty) {
-          return res.status(403).json({
-            success: false,
-            message: 'Solo tiene permiso para derivar tickets hacia especialistas de su misma área de especialidad.',
-          });
+          const sharesSameSpecialty = actorSpecialties.some((sr) => targetAllRoles.includes(sr));
+          if (!sharesSameSpecialty) {
+            return res.status(403).json({
+              success: false,
+              message: 'Solo tiene permiso para derivar tickets hacia especialistas de su misma área de especialidad.',
+            });
+          }
         }
-
-        // Restringir cambio de categoría para especialistas de área (mantiene la categoría actual)
+        // Restringir cambio de categoría para especialistas (mantiene la categoría actual)
         effectiveCategoriaId = undefined;
+      }
+
+      const nuevoTecName = `${nuevoTecUser.nombres} ${nuevoTecUser.apellidos}`.trim();
+      const previoTecName = ticket.tecnico_nombre || `${req.user.nombres} ${req.user.apellidos}`.trim();
+      const cleanMotivo = String(motivo || '').trim();
+
+      // Si el usuario destino también posee el rol de Mesa de Ayuda (ej. técnico + mesa de ayuda),
+      // regresar el ticket a la bandeja REPORTADO sin técnico asignado para nueva asignación.
+      if (isTargetMesaAyuda) {
+        await TicketModel.returnToReported(
+          ticketId,
+          effectiveCategoriaId,
+          nuevaComplejidad as TicketComplejidad
+        );
+
+        await TicketModel.logAudit({
+          ticketId,
+          usuarioId: req.user.id,
+          accion: 'DERIVACION_TICKET',
+          campoModificado: 'estado',
+          valorAnterior: `${ticket.estado} (${previoTecName})`,
+          valorNuevo: isHandoffWithLog
+            ? `Devuelto a bandeja REPORTADO (Mesa de Ayuda: ${nuevoTecName}) desde ${previoTecName} | Bitácora: ${cleanMotivo}`
+            : `Devuelto a bandeja REPORTADO (Mesa de Ayuda: ${nuevoTecName}) desde ${previoTecName}${cleanMotivo ? ` - Motivo: ${cleanMotivo}` : ''}`,
+          ipOrigen: req.ip,
+        });
+
+        return res.json({
+          success: true,
+          returnedToReported: true,
+          message: `Ticket devuelto a la bandeja REPORTADO (Mesa de Ayuda: ${nuevoTecName}) para nueva asignación.`,
+        });
       }
 
       await TicketModel.deriveTicket(
@@ -1357,15 +1429,22 @@ export class TicketController {
         nuevosTecnicosAdicionalesIds
       );
 
-      const nuevoTecName = `${nuevoTecUser.nombres} ${nuevoTecUser.apellidos}`;
+      // Reiniciar marca de revisión técnica para que el nuevo técnico derivado tenga su propio ciclo
+      // Asignado -> Revisado por Técnico -> Solución Aplicada
+      await dbPool.query(
+        `UPDATE tickets SET fecha_revision_tecnico = NULL, fecha_asignacion = NOW() WHERE id = ?`,
+        [ticketId]
+      );
 
       await TicketModel.logAudit({
         ticketId,
         usuarioId: req.user.id,
         accion: 'DERIVACION_TICKET',
         campoModificado: 'tecnico_id',
-        valorAnterior: ticket.tecnico_nombre || 'Sin Asignar',
-        valorNuevo: `Derivado al Especialista ${nuevoTecName}${motivo ? ` - Motivo: ${motivo}` : ''}`,
+        valorAnterior: previoTecName,
+        valorNuevo: isHandoffWithLog
+          ? `Solución parcial por ${previoTecName} → Derivado a ${nuevoTecName} | Bitácora: ${cleanMotivo}`
+          : `Derivado al Especialista ${nuevoTecName}${cleanMotivo ? ` - Motivo: ${cleanMotivo}` : ''}`,
         ipOrigen: req.ip,
       });
 

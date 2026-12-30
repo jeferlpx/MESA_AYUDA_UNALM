@@ -515,7 +515,11 @@ export class EettModel {
   // SOLICITUDES EE.TT. / ANEXO N° 02 + FIRMA DIGITAL + VERIFICACIÓN QR
   // ===========================================================================
   static async generateCorrelativeCode(): Promise<string> {
-    const year = new Date().getFullYear();
+    const formatted = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Lima',
+      year: 'numeric',
+    }).format(new Date());
+    const year = parseInt(formatted, 10) || new Date().getFullYear();
     const prefix = `EETT-${year}-`;
     const [rows] = await dbPool.query<RowDataPacket[]>(
       `SELECT codigo_correlativo FROM eett_solicitudes WHERE codigo_correlativo LIKE ? ORDER BY id DESC LIMIT 1`,
