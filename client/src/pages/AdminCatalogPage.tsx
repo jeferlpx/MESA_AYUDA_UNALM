@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { ServiceCategory, Technician } from '../types';
 import { Modal } from '../components/Modal';
 import { SvgIconPicker, ServiceIconAvatar } from '../components/SvgIconPicker';
@@ -20,6 +21,8 @@ import {
 } from 'lucide-react';
 
 export const AdminCatalogPage: React.FC = () => {
+  const { hasRole } = useAuth();
+  const isReadOnly = hasRole('ESTADISTICA') && !hasRole('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG');
   const [categories, setCategories] = useState<ServiceCategory[]>([]);
   const [technicians, setTechnicians] = useState<Technician[]>([]);
   const [loading, setLoading] = useState(true);
@@ -292,13 +295,15 @@ export const AdminCatalogPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          onClick={handleOpenCreateModal}
-          className="px-5 py-3 bg-unalm-600 hover:bg-unalm-700 text-white rounded-2xl text-xs font-extrabold shadow-md transition-all flex items-center space-x-2 shrink-0 self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Añadir Nuevo Servicio al Catálogo</span>
-        </button>
+        {!isReadOnly && (
+          <button
+            onClick={handleOpenCreateModal}
+            className="px-5 py-3 bg-unalm-600 hover:bg-unalm-700 text-white rounded-2xl text-xs font-extrabold shadow-md transition-all flex items-center space-x-2 shrink-0 self-start sm:self-auto"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Añadir Nuevo Servicio al Catálogo</span>
+          </button>
+        )}
       </div>
 
       {/* Auto-assignment Configuration Control Panel */}
@@ -327,24 +332,26 @@ export const AdminCatalogPage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center space-x-3 shrink-0">
-          <button
-            onClick={handleToggleAutoAssign}
-            disabled={updatingConfig}
-            className={`px-5 py-2.5 rounded-2xl font-extrabold text-xs transition-all flex items-center space-x-2 ${
-              autoAssignEnabled
-                ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-md'
-                : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md'
-            }`}
-          >
-            {autoAssignEnabled ? <ToggleRight className="w-5 h-5" /> : <ToggleLeft className="w-5 h-5" />}
-            <span>{updatingConfig ? 'Guardando...' : autoAssignEnabled ? 'Desactivar Asignación Inmediata' : 'Activar Asignación Inmediata'}</span>
-          </button>
-        </div>
+        {!isReadOnly && (
+          <div className="flex items-center space-x-3 shrink-0">
+            <button
+              onClick={handleToggleAutoAssign}
+              disabled={updatingConfig}
+              className={`px-5 py-2.5 rounded-2xl font-extrabold text-xs transition-all flex items-center space-x-2 ${
+                autoAssignEnabled
+                  ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-md'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-md'
+              }`}
+            >
+              {autoAssignEnabled ? <ToggleRight className="w-5 h-5" /> : <ToggleLeft className="w-5 h-5" />}
+              <span>{updatingConfig ? 'Guardando...' : autoAssignEnabled ? 'Desactivar Asignación Inmediata' : 'Activar Asignación Inmediata'}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Personalizador del Banner del Catálogo de Servicios (Degradado o Imagen) */}
-      <CatalogBannerCustomizer />
+      {!isReadOnly && <CatalogBannerCustomizer />}
 
       {/* Module Filter Tabs */}
       <div className="flex items-center space-x-2 bg-slate-100 p-1.5 rounded-2xl overflow-x-auto">
@@ -526,21 +533,27 @@ export const AdminCatalogPage: React.FC = () => {
                           )}
                         </td>
                         <td className="py-3 px-3 text-right space-x-1.5 whitespace-nowrap">
-                          <button
-                            onClick={() => handleOpenEditModal(c)}
-                            className="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl border border-slate-300 dark:border-slate-700 transition-colors cursor-pointer"
-                            title="Editar Servicio"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </button>
-                          {c.activo && (
-                            <button
-                              onClick={() => handleDeleteCategory(c)}
-                              className="p-1.5 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 rounded-xl border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer"
-                              title="Desactivar Servicio"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                          {!isReadOnly ? (
+                            <>
+                              <button
+                                onClick={() => handleOpenEditModal(c)}
+                                className="p-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl border border-slate-300 dark:border-slate-700 transition-colors cursor-pointer"
+                                title="Editar Servicio"
+                              >
+                                <Edit2 className="w-4 h-4" />
+                              </button>
+                              {c.activo && (
+                                <button
+                                  onClick={() => handleDeleteCategory(c)}
+                                  className="p-1.5 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 rounded-xl border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer"
+                                  title="Desactivar Servicio"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <span className="text-[10px] font-bold text-slate-400 italic">Solo lectura</span>
                           )}
                         </td>
                       </tr>
@@ -643,24 +656,26 @@ export const AdminCatalogPage: React.FC = () => {
                         <span className="text-[10px] font-mono text-slate-400 ml-1">Pos: {c.orden ?? index + 1}</span>
                       </div>
 
-                      <div className="flex items-center space-x-1.5">
-                        <button
-                          onClick={() => handleOpenEditModal(c)}
-                          className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold border border-slate-300 transition-colors flex items-center space-x-1 cursor-pointer"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                          <span>Editar</span>
-                        </button>
-                        {c.activo && (
+                      {!isReadOnly && (
+                        <div className="flex items-center space-x-1.5">
                           <button
-                            onClick={() => handleDeleteCategory(c)}
-                            className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl border border-rose-200 transition-colors cursor-pointer"
-                            title="Desactivar Servicio"
+                            onClick={() => handleOpenEditModal(c)}
+                            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold border border-slate-300 transition-colors flex items-center space-x-1 cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Edit2 className="w-3.5 h-3.5" />
+                            <span>Editar</span>
                           </button>
-                        )}
-                      </div>
+                          {c.activo && (
+                            <button
+                              onClick={() => handleDeleteCategory(c)}
+                              className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-xl border border-rose-200 transition-colors cursor-pointer"
+                              title="Desactivar Servicio"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );

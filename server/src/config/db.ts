@@ -745,13 +745,14 @@ export async function runDatabaseMigrations(): Promise<void> {
       await connection.query(`ALTER TABLE categorias_servicio ADD COLUMN orden INT NOT NULL DEFAULT 0 AFTER icono`);
     } catch (e) {}
 
-    // 9. Asegurar roles de Servicios Generales
+    // 9. Asegurar roles de Servicios Generales y Unidad de Modernización y Estadística
     await connection.query(`
       INSERT INTO roles (id, codigo, nombre, descripcion) VALUES
       (5, 'MESA_AYUDA', 'Mesa de Ayuda OTIC', 'Triage, derivación y gestión de colas de tickets OTIC'),
       (6, 'MESA_AYUDA_SG', 'Mesa de Ayuda Servicios Generales', 'Triage, derivación y gestión de colas de tickets de Servicios Generales e Infraestructura'),
       (7, 'TECNICO_SG', 'Especialista Servicios Generales', 'Atención y resolución técnica en rubros de mantenimiento e infraestructura'),
-      (8, 'SUPERVISOR_SG', 'Supervisor Servicios Generales', 'Jefatura y supervisión de la Unidad de Servicios Generales y Mantenimiento')
+      (8, 'SUPERVISOR_SG', 'Supervisor Servicios Generales', 'Jefatura y supervisión de la Unidad de Servicios Generales y Mantenimiento'),
+      (11, 'ESTADISTICA', 'Unidad de Modernización y Estadística', 'Acceso exclusivo de solo lectura a Dashboard, métricas, reportes e historial')
       ON DUPLICATE KEY UPDATE 
         codigo = VALUES(codigo),
         nombre = VALUES(nombre),

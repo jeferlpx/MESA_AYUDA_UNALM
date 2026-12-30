@@ -43,6 +43,7 @@ const ROLES_INFO: Record<number, { codigo: string; nombre: string; color: string
   8: { codigo: 'SUPERVISOR_SG', nombre: 'Supervisor / Jefatura Serv. Generales', color: 'bg-rose-100 text-rose-900 border-rose-300' },
   9: { codigo: 'ESPECIALISTA_REDES', nombre: 'Especialista en Redes', color: 'bg-teal-100 text-teal-800 border-teal-300' },
   10: { codigo: 'ESPECIALISTA_DESARROLLO', nombre: 'Especialista en Desarrollo', color: 'bg-cyan-100 text-cyan-800 border-cyan-300' },
+  11: { codigo: 'ESTADISTICA', nombre: 'Modernización y Estadística (Solo Lectura)', color: 'bg-sky-100 text-sky-900 border-sky-300' },
 };
 
 const UNALM_DEPENDENCIAS = UNALM_DEPENDENCIAS_LIST;
@@ -505,6 +506,7 @@ export const AdminUsersPage: React.FC = () => {
           <option value="3">Especialista en Soporte Técnico</option>
           <option value="9">Especialista en Redes</option>
           <option value="10">Especialista en Desarrollo</option>
+          <option value="11">Modernización y Estadística (Solo Lectura)</option>
           <option value="2">Supervisor OTIC</option>
           <option value="6">Mesa de Ayuda Serv. Generales (Triage)</option>
           <option value="7">Especialista Serv. Generales (ROF 2023)</option>
@@ -1122,6 +1124,7 @@ export const AdminUsersPage: React.FC = () => {
                 <option value={3}>Especialista en Soporte Técnico</option>
                 <option value={9}>Especialista en Redes</option>
                 <option value={10}>Especialista en Desarrollo</option>
+                <option value={11}>Modernización y Estadística (Solo Lectura)</option>
                 <option value={2}>Supervisor / Jefe OTIC</option>
                 <option value={6}>Mesa de Ayuda Serv. Generales (Triage)</option>
                 <option value={7}>Especialista Serv. Generales (ROF 2023)</option>
@@ -1470,6 +1473,7 @@ export const AdminUsersPage: React.FC = () => {
                   <option value={3}>Especialista en Soporte Técnico</option>
                   <option value={9}>Especialista en Redes</option>
                   <option value={10}>Especialista en Desarrollo</option>
+                <option value={11}>Modernización y Estadística (Solo Lectura)</option>
                   <option value={2}>Supervisor / Jefe OTIC</option>
                   <option value={6}>Mesa de Ayuda Serv. Generales (Triage)</option>
                   <option value={7}>Especialista Serv. Generales (ROF 2023)</option>

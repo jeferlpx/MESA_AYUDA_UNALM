@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { SolicitudCuentaAD } from '../types';
 import { useToast } from '../components/Toast';
 import { Modal } from '../components/Modal';
@@ -54,6 +55,8 @@ interface SolicitudADEnriched extends SolicitudCuentaAD {
 }
 
 export const AdminADRequestsPage: React.FC = () => {
+  const { hasRole } = useAuth();
+  const isReadOnly = hasRole('ESTADISTICA') && !hasRole('ADMIN', 'SUPERVISOR');
   const toast = useToast();
   const [requests, setRequests] = useState<SolicitudADEnriched[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -528,7 +531,7 @@ export const AdminADRequestsPage: React.FC = () => {
                             Ver Ficha
                           </button>
 
-                          {r.estado === 'PENDIENTE' && (
+                          {!isReadOnly && r.estado === 'PENDIENTE' && (
                             <>
                               <button
                                 type="button"
@@ -594,7 +597,7 @@ export const AdminADRequestsPage: React.FC = () => {
                     >
                       Ver Ficha
                     </button>
-                    {r.estado === 'PENDIENTE' && (
+                    {!isReadOnly && r.estado === 'PENDIENTE' && (
                       <>
                         <button
                           type="button"
@@ -799,38 +802,42 @@ export const AdminADRequestsPage: React.FC = () => {
                   <span>{copied ? '¡Copiado!' : 'Copiar Ficha'}</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setResendTarget(selectedRequest);
-                    setResendNote('');
-                  }}
-                  className="px-3 py-2 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 flex items-center space-x-1.5 cursor-pointer shadow-xs transition-colors"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Reenviar Urgente</span>
-                </button>
+                {!isReadOnly && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResendTarget(selectedRequest);
+                      setResendNote('');
+                    }}
+                    className="px-3 py-2 rounded-xl text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 flex items-center space-x-1.5 cursor-pointer shadow-xs transition-colors"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Reenviar Urgente</span>
+                  </button>
+                )}
               </div>
 
-              <div className="flex items-center space-x-2">
-                <button
-                  type="button"
-                  onClick={() => handleOpenStatusModal(selectedRequest, 'CREADO')}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 flex items-center space-x-1.5 cursor-pointer shadow-xs transition-colors"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>Marcar Creado en AD</span>
-                </button>
+              {!isReadOnly && (
+                <div className="flex items-center space-x-2">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenStatusModal(selectedRequest, 'CREADO')}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 flex items-center space-x-1.5 cursor-pointer shadow-xs transition-colors"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Marcar Creado en AD</span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => handleOpenStatusModal(selectedRequest, 'RECHAZADO')}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 flex items-center space-x-1.5 cursor-pointer border border-rose-200 dark:border-rose-800 transition-colors"
-                >
-                  <XCircle className="w-3.5 h-3.5" />
-                  <span>Rechazar</span>
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenStatusModal(selectedRequest, 'RECHAZADO')}
+                    className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 flex items-center space-x-1.5 cursor-pointer border border-rose-200 dark:border-rose-800 transition-colors"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    <span>Rechazar</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </Modal>

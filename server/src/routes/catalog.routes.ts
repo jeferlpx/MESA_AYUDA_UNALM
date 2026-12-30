@@ -21,7 +21,7 @@ router.post('/assets/icons', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_S
 router.delete('/assets/icons/:filename', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG'), CatalogAssetsController.deleteIcon);
 
 router.get('/categories', CatalogController.getCategories);
-router.get('/categories/all', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG'), CatalogController.getAllCategoriesAdmin);
+router.get('/categories/all', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'ESTADISTICA'), CatalogController.getAllCategoriesAdmin);
 router.put('/categories/reorder', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG'), CatalogController.reorderCategories);
 router.post('/categories', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG'), CatalogController.createCategory);
 router.put('/categories/:id', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG'), CatalogController.updateCategory);

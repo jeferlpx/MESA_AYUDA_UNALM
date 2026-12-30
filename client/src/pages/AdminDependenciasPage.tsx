@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { DependenciaUNALM } from '../types';
 import { Modal } from '../components/Modal';
 import { useToast } from '../components/Toast';
@@ -22,6 +23,8 @@ import {
 } from 'lucide-react';
 
 export const AdminDependenciasPage: React.FC = () => {
+  const { hasRole } = useAuth();
+  const isReadOnly = hasRole('ESTADISTICA') && !hasRole('ADMIN');
   const toast = useToast();
   const [dependencias, setDependencias] = useState<DependenciaUNALM[]>([]);
   const [categorias, setCategorias] = useState<string[]>([]);
@@ -237,14 +240,16 @@ export const AdminDependenciasPage: React.FC = () => {
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin text-amber-600' : ''}`} />
           </button>
 
-          <button
-            type="button"
-            onClick={handleOpenCreate}
-            className="px-4 py-2.5 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-xs sm:text-sm font-extrabold rounded-xl shadow-md shadow-amber-600/20 flex items-center space-x-2 transition-all cursor-pointer active:scale-95"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Nueva Dependencia / Unidad</span>
-          </button>
+          {!isReadOnly && (
+            <button
+              type="button"
+              onClick={handleOpenCreate}
+              className="px-4 py-2.5 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-xs sm:text-sm font-extrabold rounded-xl shadow-md shadow-amber-600/20 flex items-center space-x-2 transition-all cursor-pointer active:scale-95"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Nueva Dependencia / Unidad</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -398,41 +403,59 @@ export const AdminDependenciasPage: React.FC = () => {
                       </span>
                     </td>
                     <td className="py-3 px-4 text-center">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleActive(dep)}
-                        className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold border transition-all cursor-pointer ${
-                          dep.activo
-                            ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-slate-200'
-                        }`}
-                        title={dep.activo ? 'Clic para ocultar del registro' : 'Clic para activar en el registro'}
-                      >
-                        {dep.activo ? (
-                          <ToggleRight className="w-3.5 h-3.5 text-emerald-600" />
-                        ) : (
-                          <ToggleLeft className="w-3.5 h-3.5 text-slate-400" />
-                        )}
-                        <span>{dep.activo ? 'Activa' : 'Inactiva'}</span>
-                      </button>
+                      {isReadOnly ? (
+                        <span
+                          className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${
+                            dep.activo
+                              ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700'
+                          }`}
+                        >
+                          <span>{dep.activo ? 'Activa' : 'Inactiva'}</span>
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleActive(dep)}
+                          className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold border transition-all cursor-pointer ${
+                            dep.activo
+                              ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700 hover:bg-slate-200'
+                          }`}
+                          title={dep.activo ? 'Clic para ocultar del registro' : 'Clic para activar en el registro'}
+                        >
+                          {dep.activo ? (
+                            <ToggleRight className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <ToggleLeft className="w-3.5 h-3.5 text-slate-400" />
+                          )}
+                          <span>{dep.activo ? 'Activa' : 'Inactiva'}</span>
+                        </button>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEdit(dep)}
-                        className="p-2 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 rounded-xl border border-indigo-200 dark:border-indigo-800 transition-colors cursor-pointer"
-                        title="Editar facultad o dependencia"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget(dep)}
-                        className="p-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 rounded-xl border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer"
-                        title="Eliminar dependencia"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {!isReadOnly ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(dep)}
+                            className="p-2 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 rounded-xl border border-indigo-200 dark:border-indigo-800 transition-colors cursor-pointer"
+                            title="Editar facultad o dependencia"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(dep)}
+                            className="p-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 rounded-xl border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer"
+                            title="Eliminar dependencia"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-[10px] font-bold text-slate-400 italic">Solo lectura</span>
+                      )}
                     </td>
                   </tr>
                 ))

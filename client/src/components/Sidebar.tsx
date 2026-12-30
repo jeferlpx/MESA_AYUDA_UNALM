@@ -102,6 +102,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   );
   const isAdmin = hasRole('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG');
   const isSuperAdmin = hasRole('ADMIN');
+  const isEstadisticaOnly =
+    hasRole('ESTADISTICA') &&
+    !hasRole('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG');
   const isMesaAyuda = hasRole('MESA_AYUDA');
   const isMesaAyudaSG = hasRole('MESA_AYUDA_SG');
   const isSGUser = hasRole('MESA_AYUDA_SG', 'TECNICO_SG', 'SUPERVISOR_SG');
@@ -226,8 +229,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Navigation Items List */}
         <nav className="space-y-1.5">
-          {/* 1. Dashboard Directivo OTIC (Admin General / Supervisor) */}
-          {isAdmin &&
+          {/* 1. Dashboard Directivo OTIC (Admin General / Supervisor / Estadística) */}
+          {(isAdmin || isEstadisticaOnly) &&
             renderNavItem(
               'admin-dashboard',
               'Dashboard OTIC (General)',
@@ -246,11 +249,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
               'bg-gradient-to-r from-amber-600 to-amber-700 shadow-amber-700/20 dark:shadow-amber-950/40'
             )}
 
-          {/* 2. Cola de Tickets de Mesa de Ayuda */}
-          {isSpecialist &&
+          {/* 2. Cola de Tickets de Mesa de Ayuda (Solo lectura para Estadística) */}
+          {(isSpecialist || isEstadisticaOnly) &&
             renderNavItem(
               'specialist',
-              isMesaAyudaSG
+              isEstadisticaOnly
+                ? 'Cola de Tickets (Lectura)'
+                : isMesaAyudaSG
                 ? 'Mesa de Ayuda SG'
                 : isMesaAyuda
                 ? 'Mesa de Ayuda OTIC'
@@ -263,42 +268,45 @@ export const Sidebar: React.FC<SidebarProps> = ({
             )}
 
           {/* 3. Mis Atendidos (Historial) */}
-          {isSpecialist &&
+          {(isSpecialist || isEstadisticaOnly) &&
             renderNavItem(
               'tech-attended',
-              'Mis Atendidos (Historial)',
+              isEstadisticaOnly ? 'Historial de Atendidos' : 'Mis Atendidos (Historial)',
               CheckCircle2,
               'text-emerald-600 dark:text-emerald-400',
               'bg-gradient-to-r from-unalm-600 to-unalm-700 shadow-emerald-700/20 dark:shadow-emerald-950/40'
             )}
 
           {/* 4. Catálogo de Servicios (Nuevo Requerimiento) */}
-          {renderNavItem(
-            'catalog',
-            'Catálogo de Servicios',
-            PlusCircle,
-            'text-unalm-600 dark:text-unalm-400',
-            'bg-gradient-to-r from-unalm-600 to-unalm-700 shadow-emerald-700/20 dark:shadow-emerald-950/40'
-          )}
+          {!isEstadisticaOnly &&
+            renderNavItem(
+              'catalog',
+              'Catálogo de Servicios',
+              PlusCircle,
+              'text-unalm-600 dark:text-unalm-400',
+              'bg-gradient-to-r from-unalm-600 to-unalm-700 shadow-emerald-700/20 dark:shadow-emerald-950/40'
+            )}
 
           {/* 5. Mis Requerimientos Registrados */}
-          {renderNavItem(
-            'my-tickets',
-            'Mis Solicitudes Registradas',
-            FileText,
-            'text-amber-500 dark:text-amber-400',
-            'bg-gradient-to-r from-unalm-600 to-unalm-700 shadow-emerald-700/20 dark:shadow-emerald-950/40'
-          )}
+          {!isEstadisticaOnly &&
+            renderNavItem(
+              'my-tickets',
+              'Mis Solicitudes Registradas',
+              FileText,
+              'text-amber-500 dark:text-amber-400',
+              'bg-gradient-to-r from-unalm-600 to-unalm-700 shadow-emerald-700/20 dark:shadow-emerald-950/40'
+            )}
 
           {/* 5.1 Calificaciones Pendientes */}
-          {renderNavItem(
-            'pending-surveys',
-            'Calificaciones Pendientes',
-            Star,
-            'text-amber-500 dark:text-amber-400',
-            'bg-gradient-to-r from-amber-600 to-amber-700 shadow-amber-700/20 dark:shadow-amber-950/40',
-            pendingSurveysCount
-          )}
+          {!isEstadisticaOnly &&
+            renderNavItem(
+              'pending-surveys',
+              'Calificaciones Pendientes',
+              Star,
+              'text-amber-500 dark:text-amber-400',
+              'bg-gradient-to-r from-amber-600 to-amber-700 shadow-amber-700/20 dark:shadow-amber-950/40',
+              pendingSurveysCount
+            )}
 
           {/* 6. Matriz de Control OCI (SG) */}
           {canAccessSGManagement &&
@@ -311,7 +319,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             )}
 
           {/* 7. Inventario de Materiales (SG) */}
-          {canAccessSGManagement &&
+          {(canAccessSGManagement || isEstadisticaOnly) &&
             renderNavItem(
               'sg-inventory',
               'Inventario de Materiales (SG)',
@@ -321,7 +329,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             )}
 
           {/* 8. Inspecciones SIGI */}
-          {(isSGUser || isAdmin) &&
+          {(isSGUser || isAdmin || isEstadisticaOnly) &&
             renderNavItem(
               'infrastructure-inspections',
               'Inspecciones SIGI',
@@ -340,18 +348,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
               'bg-gradient-to-r from-purple-600 to-purple-700 shadow-purple-700/20 dark:shadow-purple-950/40'
             )}
 
-          {/* 10. Catálogo de Servicios (Admin) */}
-          {isAdmin &&
+          {/* 10. Catálogo de Servicios (Admin / Estadística lectura) */}
+          {(isAdmin || isEstadisticaOnly) &&
             renderNavItem(
               'admin-catalog',
-              'Catálogo de Servicios (Admin)',
+              isEstadisticaOnly ? 'Catálogo de Servicios' : 'Catálogo de Servicios (Admin)',
               Layers,
               'text-indigo-600 dark:text-indigo-400',
               'bg-gradient-to-r from-indigo-600 to-indigo-700 shadow-indigo-700/20 dark:shadow-indigo-950/40'
             )}
 
-          {/* 11. Bienes Patrimoniales (Admin & Supervisores) */}
-          {isAdmin &&
+          {/* 11. Bienes Patrimoniales (Admin, Supervisores y Estadística) */}
+          {(isAdmin || isEstadisticaOnly) &&
             renderNavItem(
               'admin-equipment',
               'Bienes Institucionales',
@@ -361,7 +369,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             )}
 
           {/* 12. Solicitudes de Cuenta en Directorio Activo */}
-          {isAdmin &&
+          {(isAdmin || isEstadisticaOnly) &&
             renderNavItem(
               'admin-ad-requests',
               'Solicitudes Directorio Activo',
@@ -370,8 +378,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               'bg-gradient-to-r from-teal-600 to-teal-700 shadow-teal-700/20 dark:shadow-teal-950/40'
             )}
 
-          {/* 13. Facultades, Dependencias y Unidades Orgánicas (Solo Administrador General) */}
-          {isSuperAdmin &&
+          {/* 13. Facultades, Dependencias y Unidades Orgánicas (Admin y Estadística lectura) */}
+          {(isSuperAdmin || isEstadisticaOnly) &&
             renderNavItem(
               'admin-dependencias',
               'Facultades y Dependencias',

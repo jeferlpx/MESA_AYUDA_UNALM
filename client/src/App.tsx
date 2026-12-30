@@ -64,7 +64,7 @@ const MainLayout: React.FC = () => {
 
     if (user) {
       let defaultTab = 'catalog';
-      if (hasRole('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG')) {
+      if (hasRole('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'ESTADISTICA')) {
         defaultTab = 'admin-dashboard';
       } else if (hasRole('MESA_AYUDA_SG')) {
         defaultTab = 'sg-dashboard';
@@ -133,6 +133,20 @@ const MainLayout: React.FC = () => {
         return 'admin-dashboard';
       }
       return activeTab;
+    }
+    if (hasRole('ESTADISTICA') && !hasRole('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG')) {
+      const allowed = [
+        'admin-dashboard',
+        'specialist',
+        'tech-attended',
+        'admin-equipment',
+        'admin-dependencias',
+        'admin-ad-requests',
+        'admin-catalog',
+        'sg-inventory',
+        'infrastructure-inspections',
+      ];
+      return allowed.includes(activeTab) ? activeTab : 'admin-dashboard';
     }
     if (hasRole('MESA_AYUDA_SG')) {
       const allowed = ['sg-dashboard', 'specialist', 'tech-attended', 'sg-work-orders', 'sg-inventory', 'infrastructure-inspections', 'admin-equipment', 'catalog', 'my-tickets', 'pending-surveys', ...(canAccessEett ? ['eett-generator'] : [])];
@@ -265,7 +279,7 @@ const MainLayout: React.FC = () => {
             onOpenEquipmentLookup={() => setIsEquipmentLookupOpen(true)}
           />
 
-          <main className="flex-1 overflow-y-auto overflow-x-hidden p-3 sm:p-5 lg:p-6 print:overflow-visible print:h-auto print:block print:p-0 w-full max-w-full min-w-0">
+          <main className="flex-1 overflow-y-auto overflow-x-hidden px-3 sm:px-5 lg:px-6 pt-2 sm:pt-2.5 pb-5 print:overflow-visible print:h-auto print:block print:p-0 w-full max-w-full min-w-0">
             {selectedTicketId ? (
               <TicketDetailPage
                 ticketId={selectedTicketId}

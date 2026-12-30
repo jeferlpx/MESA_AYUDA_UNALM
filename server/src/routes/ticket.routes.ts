@@ -35,15 +35,15 @@ router.post('/purge', authorizeRoles('ADMIN'), pinRateLimiter, TicketController.
 router.post('/merge', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG'), TicketController.mergeTickets);
 router.post('/:id/unmerge', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG'), TicketController.unmergeTicket);
 router.get('/:id', TicketController.getTicketDetail);
-router.post('/', handleFlexibleUpload, TicketController.createTicket);
+router.post('/', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG', 'SOLICITANTE'), handleFlexibleUpload, TicketController.createTicket);
 router.put('/:id/status', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG'), handleFlexibleUpload, TicketController.changeStatus);
 router.put('/:id/assign', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG'), TicketController.assignTicket);
 router.put('/:id/observe', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG'), handleFlexibleUpload, TicketController.observeTicket);
 router.put('/:id/derive', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG'), TicketController.deriveTicket);
 router.put('/:id/reopen', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'SOLICITANTE'), TicketController.reopenTicket);
 router.post('/:id/survey', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'SOLICITANTE'), TicketController.submitSurvey);
-router.post('/:id/comments', handleFlexibleUpload, TicketController.addComment);
-router.post('/:id/attachments', handleFlexibleUpload, TicketController.addAttachments);
+router.post('/:id/comments', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG', 'SOLICITANTE'), handleFlexibleUpload, TicketController.addComment);
+router.post('/:id/attachments', authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG', 'SOLICITANTE'), handleFlexibleUpload, TicketController.addAttachments);
 
 export default router;
 

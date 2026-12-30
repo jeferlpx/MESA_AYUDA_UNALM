@@ -83,6 +83,8 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
 
   const isSGUser = hasRole('MESA_AYUDA_SG', 'TECNICO_SG', 'SUPERVISOR_SG');
   const isMesaAyudaOrAdmin = hasRole('MESA_AYUDA', 'MESA_AYUDA_SG', 'ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG');
+  const isEstadisticaReadOnly = hasRole('ESTADISTICA') && !isMesaAyudaOrAdmin && !hasRole('TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG');
+  const canViewAllQueueTabs = isMesaAyudaOrAdmin || isEstadisticaReadOnly;
   const canSelectTickets = hasRole('ADMIN', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'SUPERVISOR', 'SUPERVISOR_SG');
   const hasTechRole = hasRole('TECNICO', 'ESPECIALISTA_REDES', 'ESPECIALISTA_DESARROLLO', 'TECNICO_SG');
   const isTechnicianOnly = hasTechRole && !isMesaAyudaOrAdmin;
@@ -814,14 +816,18 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
             </span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-            {isMesaAyudaOrAdmin
-              ? `Cola de Requerimientos & Asignación (${isSGUser ? 'Servicios Generales' : 'OTIC'})`
-              : `Mis Tickets Asignados (${user?.nombres})`}
+            {isEstadisticaReadOnly
+              ? 'Cola de Requerimientos (Solo Lectura — Estadística)'
+              : isMesaAyudaOrAdmin
+                ? `Cola de Requerimientos & Asignación (${isSGUser ? 'Servicios Generales' : 'OTIC'})`
+                : `Mis Tickets Asignados (${user?.nombres})`}
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            {isMesaAyudaOrAdmin
-              ? 'Gestión de colas REPORTADO, asignación de especialistas y seguimiento en tiempo real.'
-              : 'Atención directa de los tickets asignados a su persona.'}
+            {isEstadisticaReadOnly
+              ? 'Consulta estadística de todos los tickets del sistema en modo solo lectura.'
+              : isMesaAyudaOrAdmin
+                ? 'Gestión de colas REPORTADO, asignación de especialistas y seguimiento en tiempo real.'
+                : 'Atención directa de los tickets asignados a su persona.'}
           </p>
         </div>
 
@@ -863,7 +869,7 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
 
       {/* Queue Tabs Bar — Tarjetas selectoras full-color modernas y fluidas */}
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:flex xl:items-stretch gap-2.5 pb-1">
-        {isMesaAyudaOrAdmin && (
+        {canViewAllQueueTabs && (
           <button
             onClick={() => setActiveQueueTab('REPORTADO')}
             className={`w-full xl:flex-1 px-3.5 py-3 rounded-2xl text-xs font-bold transition-[background-color,border-color,box-shadow,color] duration-200 ease-out flex items-center justify-between gap-2 cursor-pointer active:scale-[0.985] ${
@@ -892,7 +898,7 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
         )}
 
         {/* Pestaña OBSERVADOS */}
-        {isMesaAyudaOrAdmin && (
+        {canViewAllQueueTabs && (
           <button
             onClick={() => setActiveQueueTab('OBSERVADO')}
             className={`w-full xl:flex-1 px-3.5 py-3 rounded-2xl text-xs font-bold transition-[background-color,border-color,box-shadow,color] duration-200 ease-out flex items-center justify-between gap-2 cursor-pointer active:scale-[0.985] ${
@@ -1033,7 +1039,7 @@ export const SpecialistDashboard: React.FC<SpecialistDashboardProps> = ({ onSele
           </span>
         </button>
 
-        {isMesaAyudaOrAdmin && (
+        {canViewAllQueueTabs && (
           <button
             onClick={() => setActiveQueueTab('FUSIONADO')}
             className={`w-full xl:flex-1 px-3.5 py-3 rounded-2xl text-xs font-bold transition-[background-color,border-color,box-shadow,color] duration-200 ease-out flex items-center justify-between gap-2 cursor-pointer active:scale-[0.985] ${

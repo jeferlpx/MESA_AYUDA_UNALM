@@ -21,6 +21,7 @@ const ROLE_CONFIG: Record<string, { label: string; badgeClass: string }> = {
   MESA_AYUDA_SG: { label: 'Mesa SG', badgeClass: 'bg-sky-400/25 text-sky-200 border-sky-300/40 shadow-xs' },
   TECNICO_SG: { label: 'Técnico SG', badgeClass: 'bg-teal-400/25 text-teal-200 border-teal-300/40 shadow-xs' },
   SOLICITANTE: { label: 'Solicitante', badgeClass: 'bg-slate-400/25 text-slate-200 border-slate-300/40 shadow-xs' },
+  ESTADISTICA: { label: 'Estadística (Lectura)', badgeClass: 'bg-cyan-400/25 text-cyan-100 border-cyan-300/40 shadow-xs' },
 };
 
 export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileMenu }) => {

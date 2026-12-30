@@ -10,23 +10,23 @@ router.use(authenticateJWT);
 
 router.get(
   '/dashboard',
-  authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG'),
+  authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'MESA_AYUDA', 'MESA_AYUDA_SG', 'ESTADISTICA'),
   AdminController.getDashboard
 );
 
 router.get(
   '/audit-logs',
-  authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG'),
+  authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'ESTADISTICA'),
   AdminController.getAuditLogs
 );
 router.get(
   '/audit-logs/:id/trace',
-  authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG'),
+  authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'ESTADISTICA'),
   AdminController.getAuditLogTrace
 );
 router.get(
   '/online-users',
-  authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG'),
+  authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'ESTADISTICA'),
   AdminController.getOnlineUsers
 );
 
@@ -36,7 +36,7 @@ router.post('/security-alerts/unlock', authorizeRoles('ADMIN'), AdminController.
 
 router.get(
   '/config',
-  authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG'),
+  authorizeRoles('ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG', 'ESTADISTICA'),
   AdminController.getConfig
 );
 
@@ -48,7 +48,7 @@ router.post(
 
 router.get(
   '/ad-requests',
-  authorizeRoles('ADMIN', 'SUPERVISOR'),
+  authorizeRoles('ADMIN', 'SUPERVISOR', 'ESTADISTICA'),
   AdminController.getADRequests
 );
 

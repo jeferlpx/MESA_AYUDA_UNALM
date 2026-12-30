@@ -334,8 +334,8 @@ export const api = {
   },
   assignTechnician: (id: number, tecnicoId: number, complejidad?: string, tecnicosAdicionalesIds?: number[]) => 
     apiFetch(`/tickets/${id}/assign`, { method: 'PUT', body: JSON.stringify({ tecnicoId, complejidad, tecnicosAdicionalesIds }) }),
-  deriveTicket: (id: number, nuevoTecnicoId: number, nuevaCategoriaId?: number, nuevaComplejidad?: string, motivo?: string, nuevosTecnicosAdicionalesIds?: number[]) =>
-    apiFetch(`/tickets/${id}/derive`, { method: 'PUT', body: JSON.stringify({ nuevoTecnicoId, nuevaCategoriaId, nuevaComplejidad, motivo, nuevosTecnicosAdicionalesIds }) }),
+  deriveTicket: (id: number, nuevoTecnicoId: number, nuevaCategoriaId?: number, nuevaComplejidad?: string, motivo?: string, nuevosTecnicosAdicionalesIds?: number[], conBitacora?: boolean) =>
+    apiFetch(`/tickets/${id}/derive`, { method: 'PUT', body: JSON.stringify({ nuevoTecnicoId, nuevaCategoriaId, nuevaComplejidad, motivo, nuevosTecnicosAdicionalesIds, conBitacora }) }),
   observeTicket: (id: number, formData: FormData) =>
     apiFetch(`/tickets/${id}/observe`, { method: 'PUT', body: formData }),
   reopenTicket: (id: number, motivo?: string) =>
