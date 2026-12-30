@@ -1,6 +1,6 @@
 {
   "name": "mesa-ayuda-otic-backend",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "description": "Backend API para Mesa de Ayuda OTIC UNALM",
   "main": "dist/app.js",
   "scripts": {
