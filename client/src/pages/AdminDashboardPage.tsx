@@ -36,6 +36,9 @@ import {
   Award,
   Building2,
   Calendar,
+  Laptop,
+  BarChart3,
+  PieChart,
 } from 'lucide-react';
 
 export const AdminDashboardPage: React.FC = () => {
@@ -68,6 +71,8 @@ export const AdminDashboardPage: React.FC = () => {
   // Paginación 10 en 10
   const [techWorkloadPage, setTechWorkloadPage] = useState(1);
   const [auditLogsPage, setAuditLogsPage] = useState(1);
+  const [showAllCategories, setShowAllCategories] = useState(false);
+  const [hoveredTrendIdx, setHoveredTrendIdx] = useState<number | null>(null);
   const itemsPerPage = 10;
 
   const loadOnlineUsers = async (mins = onlineWindowMinutes) => {
@@ -334,39 +339,42 @@ export const AdminDashboardPage: React.FC = () => {
       </div>
 
       {/* Module Scope Tabs */}
-      <div className="flex items-center space-x-2 bg-slate-100 p-1.5 rounded-2xl overflow-x-auto print:hidden">
+      <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-1.5 rounded-2xl overflow-x-auto print:hidden">
         <button
           type="button"
           onClick={() => setActiveModuleFilter('ALL')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
             activeModuleFilter === 'ALL'
-              ? 'bg-white text-slate-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          🌐 Consolidado UNALM Integral
+          <Globe className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+          <span>Consolidado UNALM Integral</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveModuleFilter('OTIC')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
             activeModuleFilter === 'OTIC'
-              ? 'bg-unalm-600 text-white shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-emerald-600 text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          💻 Tecnologías de Información (OTIC)
+          <Laptop className="w-3.5 h-3.5" />
+          <span>Tecnologías de Información (OTIC)</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveModuleFilter('SERVICIOS_GENERALES')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
             activeModuleFilter === 'SERVICIOS_GENERALES'
               ? 'bg-amber-600 text-white shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
-          🏗️ Servicios Generales & Infraestructura
+          <Building2 className="w-3.5 h-3.5" />
+          <span>Servicios Generales &amp; Infraestructura</span>
         </button>
       </div>
 
@@ -430,102 +438,287 @@ export const AdminDashboardPage: React.FC = () => {
         </button>
       </div>
 
-      {activeSubTab === 'metrics' && (
-        <div className="space-y-6 print:hidden animate-soft-fade-up">
-          {/* Top KPI Cards — Full Color modernos con franja superior */}
+      {activeSubTab === 'metrics' && (() => {
+        const total = metrics?.totalTickets || 0;
+        const resueltos = metrics?.resueltos || 0;
+        const asignados = metrics?.asignados || 0;
+        const reportados = metrics?.reportados || 0;
+        const observados = metrics?.observados || 0;
+        const resolutionRate = total > 0 ? Math.round((resueltos / total) * 100) : 0;
+        const totalEncuestas = metrics?.totalEncuestas || 0;
+        const surveyResponseRate = resueltos > 0 ? Math.min(100, Math.round((totalEncuestas / resueltos) * 100)) : 0;
+
+        const trendList = metrics?.tendenciaMensual || [];
+        const maxTrendVal = Math.max(1, ...trendList.map((d) => Math.max(d.creados, d.resueltos)));
+        const topDeps = metrics?.topDependencias || [];
+        const maxDepVal = Math.max(1, ...topDeps.map((d) => d.total));
+        const csatDist = metrics?.distribucionCsat || [5, 4, 3, 2, 1].map((estrellas) => ({ estrellas, total: 0 }));
+        const maxCsatTotal = Math.max(1, totalEncuestas, ...csatDist.map((c) => c.total));
+
+        const visibleCats = showAllCategories
+          ? (metrics?.volumenPorCategoria || [])
+          : (metrics?.volumenPorCategoria || []).slice(0, 7);
+
+        // Donut segments (circumference for r=42 is ~263.89)
+        const circ = 2 * Math.PI * 42;
+        const statusSlices = [
+          { key: 'Resueltos', val: resueltos, color: '#10b981', dot: 'bg-emerald-500' },
+          { key: 'Asignados', val: asignados, color: '#0284c7', dot: 'bg-sky-600' },
+          { key: 'Reportados', val: reportados, color: '#f59e0b', dot: 'bg-amber-500' },
+          { key: 'Observados', val: observados, color: '#f43f5e', dot: 'bg-rose-500' },
+        ];
+        let runningOffset = 0;
+
+        const urgencyStyles: Record<string, { bar: string; bg: string; text: string; border: string }> = {
+          CRITICA: { bar: 'bg-rose-600', bg: 'bg-rose-50 dark:bg-rose-950/35', text: 'text-rose-800 dark:text-rose-300', border: 'border-rose-200 dark:border-rose-800/70' },
+          ALTA: { bar: 'bg-amber-500', bg: 'bg-amber-50 dark:bg-amber-950/35', text: 'text-amber-800 dark:text-amber-300', border: 'border-amber-200 dark:border-amber-800/70' },
+          MEDIA: { bar: 'bg-sky-500', bg: 'bg-sky-50 dark:bg-sky-950/35', text: 'text-sky-800 dark:text-sky-300', border: 'border-sky-200 dark:border-sky-800/70' },
+          BAJA: { bar: 'bg-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-950/35', text: 'text-emerald-800 dark:text-emerald-300', border: 'border-emerald-200 dark:border-emerald-800/70' },
+        };
+
+        return (
+        <div className="space-y-5 print:hidden animate-soft-fade-up">
+          {/* Top KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* Total Tickets */}
-            <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 relative overflow-hidden">
-              <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-sky-500 to-blue-600" />
+            <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-cyan-300 dark:hover:border-cyan-800 transition-colors relative overflow-hidden">
+              <div className="absolute top-0 left-0 right-0 h-1 bg-cyan-600" />
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
                   Total Requerimientos
                 </span>
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shadow-sm">
-                  <LayoutDashboard className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-xl bg-cyan-600 text-white flex items-center justify-center shrink-0">
+                  <LayoutDashboard className="w-4 h-4" />
                 </div>
               </div>
-              <p className="text-3xl font-black text-slate-900 dark:text-white mt-2">
-                {metrics?.totalTickets || 0}
+              <p className="text-3xl font-black text-slate-900 dark:text-white mt-2 tabular-nums">
+                {total}
               </p>
-              <div className="flex items-center space-x-2 text-[11px] text-slate-500 dark:text-slate-400 mt-2 font-medium">
-                <span className="text-amber-600 dark:text-amber-400 font-bold">{metrics?.reportados || 0} Pendientes</span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-400 mt-2 font-semibold tabular-nums">
+                <span className="text-amber-700 dark:text-amber-400">{reportados} Reportados</span>
                 <span>•</span>
-                <span className="text-blue-600 dark:text-blue-400 font-bold">{metrics?.asignados || 0} En Atención</span>
+                <span className="text-sky-700 dark:text-sky-400">{asignados} Asignados</span>
+                <span>•</span>
+                <span className="text-emerald-700 dark:text-emerald-400">{resueltos} Resueltos</span>
+              </div>
+            </div>
+
+            {/* Tasa de Resolución */}
+            <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-emerald-300 dark:hover:border-emerald-800 transition-colors relative overflow-hidden">
+              <div className="absolute top-0 left-0 right-0 h-1 bg-emerald-600" />
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
+                  Tasa de Resolución
+                </span>
+                <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="w-4 h-4" />
+                </div>
+              </div>
+              <div className="flex items-baseline gap-2 mt-2">
+                <p className="text-3xl font-black text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  {resolutionRate}%
+                </p>
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-400 tabular-nums">
+                  ({resueltos}/{total})
+                </span>
+              </div>
+              <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mt-2.5">
+                <div className="h-full bg-emerald-500 rounded-full transition-all duration-500" style={{ width: `${resolutionRate}%` }} />
               </div>
             </div>
 
             {/* Tiempo Promedio */}
-            <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 relative overflow-hidden">
-              <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-amber-400 to-orange-500" />
+            <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-amber-300 dark:hover:border-amber-800 transition-colors relative overflow-hidden">
+              <div className="absolute top-0 left-0 right-0 h-1 bg-amber-500" />
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
                   Tiempo Promedio Solución
                 </span>
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shadow-sm">
-                  <Clock className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+                  <Clock className="w-4 h-4" />
                 </div>
               </div>
-              <p className="text-3xl font-black text-slate-900 dark:text-white mt-2">
-                {metrics?.tiempoPromedioResolucionHoras || 0} <span className="text-base font-semibold text-slate-500">horas</span>
+              <p className="text-3xl font-black text-slate-900 dark:text-white mt-2 tabular-nums">
+                {metrics?.tiempoPromedioResolucionHoras || 0}{' '}
+                <span className="text-base font-semibold text-slate-600 dark:text-slate-400">horas</span>
               </p>
-              <p className="text-[11px] text-slate-400 mt-2">
-                Promedio desde asignación hasta solución
-              </p>
-            </div>
-
-            {/* Efectividad Operativa */}
-            <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 relative overflow-hidden">
-              <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-emerald-500 to-teal-600" />
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                  Efectividad Operativa
-                </span>
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-sm">
-                  <ShieldCheck className="w-5 h-5" />
-                </div>
-              </div>
-              <p className="text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-2">
-                {metrics?.cumplimientoSlaPorcentaje || 100}%
-              </p>
-              <p className="text-[11px] text-emerald-700 dark:text-emerald-300 mt-2 font-semibold">
-                Requerimientos atendidos y resueltos con éxito
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-2 font-medium">
+                Desde asignación hasta cierre técnico
               </p>
             </div>
 
             {/* Satisfacción Promedio CSAT */}
-            <div className="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/90 dark:border-slate-800 shadow-xs hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 relative overflow-hidden">
-              <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-violet-500 to-indigo-600" />
+            <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-violet-300 dark:hover:border-violet-800 transition-colors relative overflow-hidden">
+              <div className="absolute top-0 left-0 right-0 h-1 bg-violet-600" />
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                <span className="text-[11px] font-extrabold text-slate-600 dark:text-slate-400 uppercase tracking-wider">
                   Satisfacción CSAT
                 </span>
-                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white flex items-center justify-center shadow-sm">
-                  <Star className="w-5 h-5 fill-white" />
+                <div className="w-9 h-9 rounded-xl bg-violet-600 text-white flex items-center justify-center shrink-0">
+                  <Star className="w-4 h-4 fill-white" />
                 </div>
               </div>
-              <div className="flex items-baseline space-x-2 mt-2">
-                <p className="text-3xl font-black text-slate-900 dark:text-white">
+              <div className="flex items-baseline gap-2 mt-2">
+                <p className="text-3xl font-black text-slate-900 dark:text-white tabular-nums">
                   {metrics?.satisfaccionPromedio || 0}
                 </p>
-                <span className="text-xs text-violet-600 dark:text-violet-400 font-bold">/ 5.0 Estrellas</span>
+                <span className="text-xs text-violet-700 dark:text-violet-400 font-bold">/ 5.0</span>
               </div>
-              <p className="text-[11px] text-slate-400 mt-2">
-                Calificación promedio de usuarios finales
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-2 font-medium tabular-nums">
+                {totalEncuestas} encuesta{totalEncuestas === 1 ? '' : 's'} ({surveyResponseRate}% de resueltos)
               </p>
             </div>
           </div>
 
-          {/* Technician Workload Table & Volume Breakdown */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Analytics Row: Tendencia Mensual + Donut de Estado */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            {/* Tendencia Mensual Creados vs Resueltos */}
+            <div className="lg:col-span-2 bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                    <BarChart3 className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                    <span>Evolución Mensual: Creados vs. Resueltos</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
+                    Pasa el cursor sobre cualquier mes para ver el detalle exacto.
+                  </p>
+                </div>
+                <div className="flex items-center gap-3 text-[11px] font-bold">
+                  <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-cyan-600" /> Creados
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300">
+                    <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" /> Resueltos
+                  </span>
+                </div>
+              </div>
+
+              {trendList.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400 italic py-10 text-center">
+                  Sin datos históricos suficientes aún.
+                </p>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 pt-2 items-end min-h-[190px]">
+                  {trendList.map((m, idx) => {
+                    const hCreados = Math.max(8, Math.round((m.creados / maxTrendVal) * 130));
+                    const hResueltos = Math.max(m.resueltos > 0 ? 8 : 2, Math.round((m.resueltos / maxTrendVal) * 130));
+                    const pct = m.creados > 0 ? Math.round((m.resueltos / m.creados) * 100) : 0;
+                    const isHovered = hoveredTrendIdx === idx;
+                    return (
+                      <div
+                        key={m.periodo}
+                        onMouseEnter={() => setHoveredTrendIdx(idx)}
+                        onMouseLeave={() => setHoveredTrendIdx(null)}
+                        className={`relative flex flex-col items-center p-2 rounded-xl border transition-colors cursor-default ${
+                          isHovered
+                            ? 'bg-slate-50 dark:bg-slate-800/80 border-cyan-300 dark:border-cyan-700'
+                            : 'border-transparent hover:bg-slate-50/60 dark:hover:bg-slate-800/40'
+                        }`}
+                      >
+                        {isHovered && (
+                          <div className="absolute -top-11 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap px-2.5 py-1 rounded-lg bg-slate-900 dark:bg-slate-950 text-white text-[10px] font-bold shadow-lg border border-slate-700">
+                            {m.creados} creados • {m.resueltos} resueltos ({pct}%)
+                          </div>
+                        )}
+                        <div className="flex items-end gap-1.5 h-[138px]">
+                          <div className="flex flex-col items-center gap-1">
+                            <span className="text-[10px] font-bold text-cyan-700 dark:text-cyan-400 tabular-nums">{m.creados}</span>
+                            <div
+                              className="w-5 sm:w-6 rounded-t-md bg-cyan-600 transition-all duration-300"
+                              style={{ height: `${hCreados}px` }}
+                            />
+                          </div>
+                          <div className="flex flex-col items-center gap-1">
+                            <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">{m.resueltos}</span>
+                            <div
+                              className="w-5 sm:w-6 rounded-t-md bg-emerald-500 transition-all duration-300"
+                              style={{ height: `${hResueltos}px` }}
+                            />
+                          </div>
+                        </div>
+                        <span className="text-[10.5px] font-bold text-slate-700 dark:text-slate-300 mt-2">
+                          {m.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Donut de Distribución por Estado */}
+            <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+              <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+                <PieChart className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Estado Actual de Tickets</span>
+              </h3>
+
+              <div className="flex items-center justify-center py-1">
+                <div className="relative w-36 h-36">
+                  <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
+                    <circle
+                      cx="50" cy="50" r="42"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="12"
+                      className="text-slate-100 dark:text-slate-800"
+                    />
+                    {total > 0 && statusSlices.map((s) => {
+                      if (s.val <= 0) return null;
+                      const dash = (s.val / total) * circ;
+                      const el = (
+                        <circle
+                          key={s.key}
+                          cx="50" cy="50" r="42"
+                          fill="none"
+                          stroke={s.color}
+                          strokeWidth="12"
+                          strokeDasharray={`${dash} ${circ - dash}`}
+                          strokeDashoffset={-runningOffset}
+                          className="transition-all duration-500"
+                        />
+                      );
+                      runningOffset += dash;
+                      return el;
+                    })}
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center">
+                    <span className="text-2xl font-black text-slate-900 dark:text-white tabular-nums">{total}</span>
+                    <span className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">Tickets</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                {statusSlices.map((s) => {
+                  const pct = total > 0 ? Math.round((s.val / total) * 100) : 0;
+                  return (
+                    <div key={s.key} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">
+                        <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${s.dot}`} />
+                        {s.key}
+                      </span>
+                      <span className="text-[11px] font-black text-slate-900 dark:text-white tabular-nums">
+                        {s.val} <span className="text-slate-500 dark:text-slate-400 font-semibold">({pct}%)</span>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Technician Workload Table & Secondary Breakdowns */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {/* Carga por Técnico */}
-            <div className="lg:col-span-2 bg-white p-6 sm:p-7 rounded-3xl border border-slate-200 shadow-xs space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 className="text-base font-bold text-slate-900 flex items-center space-x-2">
-                  <Users className="w-5 h-5 text-unalm-600" />
+            <div className="lg:col-span-2 bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center space-x-2">
+                  <Users className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
                   <span>Carga de Trabajo y Rendimiento por Técnico</span>
                 </h3>
-                <span className="text-xs font-semibold text-slate-400">
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-400 tabular-nums">
                   {metrics?.cargaPorTecnico.length || 0} Especialistas
                 </span>
               </div>
@@ -534,70 +727,83 @@ export const AdminDashboardPage: React.FC = () => {
               <div className="hidden sm:block overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
-                      <th className="py-3 px-3">TÉCNICO ESPECIALISTA</th>
-                      <th className="py-3 px-3 text-center">ASIGNADOS</th>
-                      <th className="py-3 px-3 text-center">RESUELTOS</th>
-                      <th className="py-3 px-3 text-center">TIEMPO MEDIO</th>
-                      <th className="py-3 px-3 text-center">CSAT (1-5★)</th>
+                    <tr className="bg-slate-50 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 font-extrabold uppercase text-[10px] tracking-wider border-b border-slate-200 dark:border-slate-700">
+                      <th className="py-3 px-3">Técnico Especialista</th>
+                      <th className="py-3 px-3 text-center">En Proceso</th>
+                      <th className="py-3 px-3 text-center">Resueltos</th>
+                      <th className="py-3 px-3 text-center">Efectividad</th>
+                      <th className="py-3 px-3 text-center">T. Medio</th>
+                      <th className="py-3 px-3 text-center">CSAT</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {paginatedTechWorkload.map((tec) => (
-                      <tr key={tec.tecnicoId} className="hover:bg-slate-50 transition-colors">
-                        <td
-                          className="py-3 px-3 font-bold text-slate-800 flex items-center space-x-2.5 cursor-pointer group"
-                          onClick={() => setSelectedTechIdForHistory(tec.tecnicoId)}
-                          title="Clic para ver récord de atenciones y reseñas"
-                        >
-                          {tec.fotoPerfil ? (
-                            <img
-                              src={getAssetUrl(tec.fotoPerfil)}
-                              alt={tec.tecnicoNombre}
-                              className="w-7 h-7 rounded-full object-cover border border-amber-300 shadow-2xs group-hover:ring-2 group-hover:ring-amber-300 transition-all"
-                            />
-                          ) : (
-                            <span className="w-7 h-7 rounded-full bg-unalm-100 text-unalm-700 font-extrabold flex items-center justify-center text-[10px] group-hover:bg-amber-100">
-                              {tec.tecnicoNombre.slice(0, 2).toUpperCase()}
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {paginatedTechWorkload.map((tec) => {
+                      const handled = tec.asignados + tec.resueltos;
+                      const eff = handled > 0 ? Math.round((tec.resueltos / handled) * 100) : 0;
+                      return (
+                        <tr key={tec.tecnicoId} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                          <td
+                            className="py-3 px-3 font-bold text-slate-900 dark:text-white flex items-center space-x-2.5 cursor-pointer group"
+                            onClick={() => setSelectedTechIdForHistory(tec.tecnicoId)}
+                            title="Clic para ver récord de atenciones y reseñas"
+                          >
+                            {tec.fotoPerfil ? (
+                              <img
+                                src={getAssetUrl(tec.fotoPerfil)}
+                                alt={tec.tecnicoNombre}
+                                className="w-7 h-7 rounded-full object-cover border border-cyan-300 dark:border-cyan-700 shrink-0"
+                              />
+                            ) : (
+                              <span className="w-7 h-7 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 font-extrabold flex items-center justify-center text-[10px] shrink-0">
+                                {tec.tecnicoNombre.slice(0, 2).toUpperCase()}
+                              </span>
+                            )}
+                            <span className="group-hover:text-cyan-700 dark:group-hover:text-cyan-400 transition-colors">{tec.tecnicoNombre}</span>
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            <span className="px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-300 font-bold border border-sky-200 dark:border-sky-800 tabular-nums">
+                              {tec.asignados}
                             </span>
-                          )}
-                          <span className="group-hover:text-unalm-700 transition-colors">{tec.tecnicoNombre}</span>
-                        </td>
-                        <td className="py-3 px-3 text-center">
-                          <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold border border-blue-200">
-                            {tec.asignados}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 text-center">
-                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold border border-emerald-200">
-                            {tec.resueltos}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3 text-center font-semibold text-slate-600">
-                          {tec.tiempoPromedioHoras > 0 ? `${tec.tiempoPromedioHoras}h` : '-'}
-                        </td>
-                        <td className="py-3 px-3 text-center">
-                          {tec.calificacionPromedio > 0 ? (
-                            <span className="inline-flex items-center text-amber-700 font-bold space-x-1">
-                              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                              <span>{tec.calificacionPromedio}</span>
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-200 dark:border-emerald-800 tabular-nums">
+                              {tec.resueltos}
                             </span>
-                          ) : (
-                            <span className="text-slate-400 italic text-[11px]">Sin calificaciones</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td className="py-3 px-3">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <div className="w-14 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                                <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${eff}%` }} />
+                              </div>
+                              <span className="text-[10.5px] font-bold text-slate-700 dark:text-slate-300 tabular-nums w-8 text-right">{eff}%</span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-center font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+                            {tec.tiempoPromedioHoras > 0 ? `${tec.tiempoPromedioHoras}h` : '—'}
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            {tec.calificacionPromedio > 0 ? (
+                              <span className="inline-flex items-center text-amber-700 dark:text-amber-300 font-bold space-x-1 tabular-nums">
+                                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                                <span>{tec.calificacionPromedio}</span>
+                              </span>
+                            ) : (
+                              <span className="text-slate-500 dark:text-slate-400 italic text-[11px]">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
 
-              {/* Vista en Tarjetas para Móviles (sin scroll horizontal) */}
+              {/* Vista en Tarjetas para Móviles */}
               <div className="block sm:hidden space-y-2.5">
                 {paginatedTechWorkload.map((tec) => (
                   <div
                     key={tec.tecnicoId}
-                    className="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-2.5 cursor-pointer hover:border-slate-300 transition-all"
+                    className="p-3 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl space-y-2.5 cursor-pointer"
                     onClick={() => setSelectedTechIdForHistory(tec.tecnicoId)}
                   >
                     <div className="flex items-center justify-between">
@@ -606,37 +812,37 @@ export const AdminDashboardPage: React.FC = () => {
                           <img
                             src={getAssetUrl(tec.fotoPerfil)}
                             alt={tec.tecnicoNombre}
-                            className="w-8 h-8 rounded-full object-cover border border-amber-300 shadow-2xs"
+                            className="w-8 h-8 rounded-full object-cover border border-cyan-300 dark:border-cyan-700"
                           />
                         ) : (
-                          <span className="w-8 h-8 rounded-full bg-unalm-100 text-unalm-700 font-extrabold flex items-center justify-center text-xs">
+                          <span className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 font-extrabold flex items-center justify-center text-xs">
                             {tec.tecnicoNombre.slice(0, 2).toUpperCase()}
                           </span>
                         )}
-                        <span className="font-bold text-slate-900 text-xs">{tec.tecnicoNombre}</span>
+                        <span className="font-bold text-slate-900 dark:text-white text-xs">{tec.tecnicoNombre}</span>
                       </div>
                       {tec.calificacionPromedio > 0 ? (
-                        <span className="inline-flex items-center text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-bold text-xs space-x-1">
+                        <span className="inline-flex items-center text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 px-2 py-0.5 rounded-full font-bold text-xs space-x-1">
                           <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
                           <span>{tec.calificacionPromedio}</span>
                         </span>
                       ) : (
-                        <span className="text-slate-400 text-[10px]">Sin CSAT</span>
+                        <span className="text-slate-500 dark:text-slate-400 text-[10px]">Sin CSAT</span>
                       )}
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-200/80 text-center">
-                      <div className="bg-white p-2 rounded-xl border border-slate-200">
-                        <span className="text-[10px] text-slate-400 block">Asignados</span>
-                        <span className="text-xs font-black text-blue-700">{tec.asignados}</span>
+                    <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-200/80 dark:border-slate-700 text-center">
+                      <div className="bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-200 dark:border-slate-700">
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block">En Proceso</span>
+                        <span className="text-xs font-black text-sky-700 dark:text-sky-400 tabular-nums">{tec.asignados}</span>
                       </div>
-                      <div className="bg-white p-2 rounded-xl border border-slate-200">
-                        <span className="text-[10px] text-slate-400 block">Resueltos</span>
-                        <span className="text-xs font-black text-emerald-700">{tec.resueltos}</span>
+                      <div className="bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-200 dark:border-slate-700">
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Resueltos</span>
+                        <span className="text-xs font-black text-emerald-700 dark:text-emerald-400 tabular-nums">{tec.resueltos}</span>
                       </div>
-                      <div className="bg-white p-2 rounded-xl border border-slate-200">
-                        <span className="text-[10px] text-slate-400 block">T. Medio</span>
-                        <span className="text-xs font-black text-slate-700">{tec.tiempoPromedioHoras > 0 ? `${tec.tiempoPromedioHoras}h` : '-'}</span>
+                      <div className="bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-200 dark:border-slate-700">
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 block">T. Medio</span>
+                        <span className="text-xs font-black text-slate-800 dark:text-slate-200 tabular-nums">{tec.tiempoPromedioHoras > 0 ? `${tec.tiempoPromedioHoras}h` : '—'}</span>
                       </div>
                     </div>
                   </div>
@@ -652,60 +858,159 @@ export const AdminDashboardPage: React.FC = () => {
               />
             </div>
 
-            {/* Distribución por Categoría & Urgencia */}
-            <div className="space-y-6">
+            {/* Columna derecha: Volumen por Servicio + Urgencia + Distribución CSAT */}
+            <div className="space-y-5">
               {/* Categorías */}
-              <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs space-y-4">
-                <h3 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 flex items-center space-x-2">
-                  <Layers className="w-4 h-4 text-purple-600" />
-                  <span>Volumen por Servicio</span>
-                </h3>
+              <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3.5">
+                <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                    <span>Volumen por Servicio</span>
+                  </h3>
+                  {(metrics?.volumenPorCategoria.length || 0) > 7 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllCategories((v) => !v)}
+                      className="text-[11px] font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer"
+                    >
+                      {showAllCategories ? 'Ver menos' : `Ver todos (${metrics?.volumenPorCategoria.length})`}
+                    </button>
+                  )}
+                </div>
 
-                <div className="space-y-3">
-                  {metrics?.volumenPorCategoria.map((cat) => (
-                    <div key={cat.categoriaId} className="space-y-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold text-slate-700 truncate max-w-[180px]">
-                          {cat.categoriaNombre}
-                        </span>
-                        <span className="font-bold text-slate-900">{cat.total}</span>
+                <div className="space-y-2.5">
+                  {visibleCats.map((cat) => {
+                    const pct = total > 0 ? Math.round((cat.total / total) * 100) : 0;
+                    return (
+                      <div key={cat.categoriaId} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs gap-2">
+                          <span className="font-semibold text-slate-700 dark:text-slate-200 truncate" title={cat.categoriaNombre}>
+                            {cat.categoriaNombre}
+                          </span>
+                          <span className="font-bold text-slate-900 dark:text-white shrink-0 tabular-nums">
+                            {cat.total} <span className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold">({pct}%)</span>
+                          </span>
+                        </div>
+                        <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                          <div
+                            className="bg-cyan-600 dark:bg-cyan-500 h-full rounded-full transition-all duration-500"
+                            style={{ width: `${total > 0 ? (cat.total / total) * 100 : 0}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                        <div
-                          className="bg-unalm-600 h-full rounded-full transition-all"
-                          style={{
-                            width: `${metrics.totalTickets > 0 ? (cat.total / metrics.totalTickets) * 100 : 0}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
               {/* Urgencias */}
-              <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-xs space-y-4">
-                <h3 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2 flex items-center space-x-2">
-                  <AlertCircle className="w-4 h-4 text-rose-600" />
+              <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
+                <h3 className="text-sm font-black text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400" />
                   <span>Volumen por Urgencia</span>
                 </h3>
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  {metrics?.volumenPorUrgencia.map((urg) => (
-                    <div
-                      key={urg.urgencia}
-                      className="p-3 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col justify-between"
-                    >
-                      <span className="text-[11px] font-semibold text-slate-500">{urg.urgencia}</span>
-                      <span className="text-lg font-extrabold text-slate-900 mt-1">{urg.total}</span>
-                    </div>
-                  ))}
+                  {(metrics?.volumenPorUrgencia || []).map((urg) => {
+                    const st = urgencyStyles[String(urg.urgencia).toUpperCase()] || urgencyStyles.BAJA;
+                    const pct = total > 0 ? Math.round((urg.total / total) * 100) : 0;
+                    return (
+                      <div
+                        key={urg.urgencia}
+                        className={`p-3 rounded-xl border ${st.bg} ${st.border} space-y-1.5`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className={`text-[10.5px] font-black uppercase ${st.text}`}>{urg.urgencia}</span>
+                          <span className="text-[10px] font-bold text-slate-600 dark:text-slate-400 tabular-nums">{pct}%</span>
+                        </div>
+                        <span className="text-xl font-black text-slate-900 dark:text-white block tabular-nums">{urg.total}</span>
+                        <div className="w-full h-1.5 bg-white/70 dark:bg-slate-900/50 rounded-full overflow-hidden">
+                          <div className={`h-full ${st.bar} rounded-full`} style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Distribución CSAT */}
+              <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3">
+                <h3 className="text-sm font-black text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2 flex items-center gap-2">
+                  <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
+                  <span>Distribución de Calificaciones</span>
+                </h3>
+
+                <div className="space-y-2">
+                  {csatDist.map((row) => {
+                    const pct = totalEncuestas > 0 ? Math.round((row.total / totalEncuestas) * 100) : 0;
+                    return (
+                      <div key={row.estrellas} className="flex items-center gap-2 text-xs">
+                        <span className="w-9 font-bold text-slate-700 dark:text-slate-300 inline-flex items-center gap-0.5 tabular-nums">
+                          {row.estrellas} <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                        </span>
+                        <div className="flex-1 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-amber-400 rounded-full transition-all duration-500"
+                            style={{ width: `${(row.total / maxCsatTotal) * 100}%` }}
+                          />
+                        </div>
+                        <span className="w-12 text-right font-bold text-slate-700 dark:text-slate-300 tabular-nums text-[11px]">
+                          {row.total} ({pct}%)
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
           </div>
+
+          {/* Top Dependencias / Facultades Solicitantes */}
+          {topDeps.length > 0 && (
+            <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+              <h3 className="text-sm font-black text-slate-900 dark:text-white border-b border-slate-100 dark:border-slate-800 pb-2.5 flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Top Dependencias &amp; Facultades con Mayor Demanda</span>
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {topDeps.map((dep, i) => {
+                  const pct = total > 0 ? Math.round((dep.total / total) * 100) : 0;
+                  return (
+                    <div
+                      key={dep.dependencia}
+                      className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/80 space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2 min-w-0">
+                          <span className="w-5 h-5 rounded-md bg-emerald-600 text-white text-[10px] font-black flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                            {i + 1}
+                          </span>
+                          <span className="text-xs font-bold text-slate-900 dark:text-slate-100 line-clamp-2 leading-snug" title={dep.dependencia}>
+                            {dep.dependencia}
+                          </span>
+                        </div>
+                        <span className="text-sm font-black text-emerald-700 dark:text-emerald-400 shrink-0 tabular-nums">
+                          {dep.total}
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                          style={{ width: `${(dep.total / maxDepVal) * 100}%` }}
+                        />
+                      </div>
+                      <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 block tabular-nums">
+                        {pct}% del total de requerimientos
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {/* Historial de Auditoría & Trazabilidad */}
       {activeSubTab === 'audit' && (

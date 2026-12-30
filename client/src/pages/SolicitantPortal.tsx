@@ -711,16 +711,57 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
   // Tickets resueltos pendientes de calificar (usuario actual vs seguimiento global para Admin)
   const isSurveyAdmin = Boolean(user?.rol && ['ADMIN', 'SUPERVISOR', 'SUPERVISOR_SG'].includes(user.rol));
   const [adminSurveySearch, setAdminSurveySearch] = useState('');
+  const [adminSurveyPeriod, setAdminSurveyPeriod] = useState<'ALL' | 'TODAY' | 'WEEK' | 'MONTH' | 'RANGE'>('ALL');
+  const [adminSurveyFrom, setAdminSurveyFrom] = useState('');
+  const [adminSurveyTo, setAdminSurveyTo] = useState('');
   const [adminSurveyPage, setAdminSurveyPage] = useState(1);
 
   const pendingSurveyTickets = myTickets.filter(
     (t) => t.solicitante_id === user?.id && t.estado === 'RESUELTO' && (!t.encuesta_puntuacion || t.encuesta_puntuacion === 0)
   );
 
+  const totalUnratedBase = useMemo(
+    () => myTickets.filter((t) => t.estado === 'RESUELTO' && (!t.encuesta_puntuacion || t.encuesta_puntuacion === 0)).length,
+    [myTickets]
+  );
+
   const allUnratedResolvedTickets = useMemo(() => {
     const q = adminSurveySearch.trim().toLowerCase();
+    const toLimaDateKey = (input: string | Date) => {
+      try {
+        return new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'America/Lima',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(new Date(input));
+      } catch {
+        return '';
+      }
+    };
+    const todayKey = toLimaDateKey(new Date());
+    const nowLimaMs = new Date(`${todayKey}T00:00:00-05:00`).getTime();
+    const weekAgoKey = toLimaDateKey(new Date(nowLimaMs - 6 * 86400000));
+    const monthPrefix = todayKey.slice(0, 7);
+
     return myTickets
       .filter((t) => t.estado === 'RESUELTO' && (!t.encuesta_puntuacion || t.encuesta_puntuacion === 0))
+      .filter((t) => {
+        if (adminSurveyPeriod === 'ALL') return true;
+        const rawDate = t.fecha_resolucion || t.actualizado_en || t.fecha_apertura;
+        if (!rawDate) return false;
+        const dKey = toLimaDateKey(rawDate);
+        if (!dKey) return false;
+        if (adminSurveyPeriod === 'TODAY') return dKey === todayKey;
+        if (adminSurveyPeriod === 'WEEK') return dKey >= weekAgoKey && dKey <= todayKey;
+        if (adminSurveyPeriod === 'MONTH') return dKey.startsWith(monthPrefix);
+        if (adminSurveyPeriod === 'RANGE') {
+          if (adminSurveyFrom && dKey < adminSurveyFrom) return false;
+          if (adminSurveyTo && dKey > adminSurveyTo) return false;
+          return true;
+        }
+        return true;
+      })
       .filter((t) => {
         if (!q) return true;
         return [
@@ -737,7 +778,7 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
           .includes(q);
       })
       .sort((a, b) => new Date(b.fecha_resolucion || b.actualizado_en || 0).getTime() - new Date(a.fecha_resolucion || a.actualizado_en || 0).getTime());
-  }, [myTickets, adminSurveySearch]);
+  }, [myTickets, adminSurveySearch, adminSurveyPeriod, adminSurveyFrom, adminSurveyTo]);
 
   const adminSurveyTotalPages = Math.max(1, Math.ceil(allUnratedResolvedTickets.length / 10));
   const paginatedAdminSurveys = useMemo(() => {
@@ -1259,28 +1300,116 @@ export const SolicitantPortal: React.FC<SolicitantPortalProps> = ({
           {/* Vista ADMIN: Tabla detallada de quiénes faltan calificar */}
           {isSurveyAdmin && (
             <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-xs overflow-hidden space-y-0">
-              <div className="p-4 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <span className="text-xs font-extrabold text-slate-800 dark:text-white">
-                  Usuarios con Tickets Resueltos Sin Calificar
-                </span>
-                <div className="relative w-full sm:w-72">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={adminSurveySearch}
-                    onChange={(e) => {
-                      setAdminSurveySearch(e.target.value);
-                      setAdminSurveyPage(1);
-                    }}
-                    placeholder="Buscar solicitante, código, técnico..."
-                    className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-100"
-                  />
+              <div className="p-4 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                      Usuarios con Tickets Resueltos Sin Calificar
+                    </span>
+                    {(adminSurveyPeriod !== 'ALL' || adminSurveySearch.trim()) && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-800 text-[10.5px] font-bold tabular-nums">
+                        {allUnratedResolvedTickets.length} de {totalUnratedBase}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="relative w-full lg:w-72">
+                    <Search className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={adminSurveySearch}
+                      onChange={(e) => {
+                        setAdminSurveySearch(e.target.value);
+                        setAdminSurveyPage(1);
+                      }}
+                      placeholder="Buscar solicitante, código, técnico..."
+                      className="w-full pl-8 pr-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                {/* Filtros por periodo: Todos / Hoy / Semana / Mes / Rango */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                    {([
+                      { id: 'ALL', label: 'Todos' },
+                      { id: 'TODAY', label: 'Hoy' },
+                      { id: 'WEEK', label: 'Últ. 7 días' },
+                      { id: 'MONTH', label: 'Este mes' },
+                      { id: 'RANGE', label: 'Rango de fechas' },
+                    ] as const).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setAdminSurveyPeriod(opt.id);
+                          setAdminSurveyPage(1);
+                        }}
+                        className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                          adminSurveyPeriod === opt.id
+                            ? 'bg-amber-600 text-white shadow-2xs'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {adminSurveyPeriod === 'RANGE' && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        <span>Desde</span>
+                        <input
+                          type="date"
+                          value={adminSurveyFrom}
+                          onChange={(e) => {
+                            setAdminSurveyFrom(e.target.value);
+                            setAdminSurveyPage(1);
+                          }}
+                          className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100"
+                        />
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        <span>Hasta</span>
+                        <input
+                          type="date"
+                          value={adminSurveyTo}
+                          onChange={(e) => {
+                            setAdminSurveyTo(e.target.value);
+                            setAdminSurveyPage(1);
+                          }}
+                          className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100"
+                        />
+                      </label>
+                    </div>
+                  )}
+
+                  {(adminSurveyPeriod !== 'ALL' || adminSurveySearch.trim() || adminSurveyFrom || adminSurveyTo) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAdminSurveyPeriod('ALL');
+                        setAdminSurveySearch('');
+                        setAdminSurveyFrom('');
+                        setAdminSurveyTo('');
+                        setAdminSurveyPage(1);
+                      }}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 transition-colors cursor-pointer"
+                    >
+                      Limpiar filtros
+                    </button>
+                  )}
                 </div>
               </div>
 
               {allUnratedResolvedTickets.length === 0 ? (
-                <div className="p-10 text-center text-slate-400 text-xs">
-                  No hay tickets resueltos pendientes de calificación.
+                <div className="p-10 text-center text-slate-500 dark:text-slate-400 text-xs space-y-1">
+                  <p className="font-bold text-slate-700 dark:text-slate-200">
+                    {totalUnratedBase === 0
+                      ? 'No hay tickets resueltos pendientes de calificación.'
+                      : 'Ningún ticket pendiente coincide con el filtro de fecha o búsqueda.'}
+                  </p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">

@@ -10,7 +10,8 @@ export type RoleCode =
   | 'TECNICO_SG'
   | 'MESA_AYUDA'
   | 'MESA_AYUDA_SG'
-  | 'SOLICITANTE';
+  | 'SOLICITANTE'
+  | 'ESTADISTICA';
 
 export type TicketType =
   | 'INCIDENTE'
@@ -275,9 +276,11 @@ export interface DashboardMetrics {
   totalTickets: number;
   reportados: number;
   asignados: number;
+  observados?: number;
   resueltos: number;
   tiempoPromedioResolucionHoras: number;
   satisfaccionPromedio: number;
+  totalEncuestas?: number;
   cumplimientoSlaPorcentaje: number;
   cargaPorTecnico: {
     tecnicoId: number;
@@ -295,6 +298,20 @@ export interface DashboardMetrics {
   }[];
   volumenPorUrgencia: {
     urgencia: string;
+    total: number;
+  }[];
+  tendenciaMensual?: {
+    periodo: string;
+    label: string;
+    creados: number;
+    resueltos: number;
+  }[];
+  topDependencias?: {
+    dependencia: string;
+    total: number;
+  }[];
+  distribucionCsat?: {
+    estrellas: number;
     total: number;
   }[];
 }

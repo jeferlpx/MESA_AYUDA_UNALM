@@ -726,6 +726,34 @@ export class TicketModel {
     }
   }
 
+  static async returnToReported(
+    ticketId: number,
+    nuevaCategoriaId?: number,
+    nuevaComplejidad?: TicketComplejidad
+  ): Promise<void> {
+    const updates: string[] = [
+      'tecnico_id = NULL',
+      `estado = 'REPORTADO'`,
+      'fecha_asignacion = NULL',
+      'fecha_revision_tecnico = NULL',
+    ];
+    const params: any[] = [];
+
+    if (nuevaCategoriaId) {
+      updates.push('categoria_id = ?');
+      params.push(nuevaCategoriaId);
+    }
+
+    if (nuevaComplejidad) {
+      updates.push('complejidad = ?');
+      params.push(nuevaComplejidad);
+    }
+
+    params.push(ticketId);
+    await dbPool.query(`UPDATE tickets SET ${updates.join(', ')} WHERE id = ?`, params);
+    await dbPool.query(`DELETE FROM ticket_tecnicos WHERE ticket_id = ?`, [ticketId]);
+  }
+
   static async reopenTicket(ticketId: number, motivo?: string, usuarioId?: number): Promise<void> {
     await dbPool.query(
       `UPDATE tickets 
@@ -941,6 +969,7 @@ export class TicketModel {
       SELECT 
         COUNT(*) as total,
         SUM(CASE WHEN estado = 'REPORTADO' THEN 1 ELSE 0 END) as reportados,
+        SUM(CASE WHEN estado = 'OBSERVADO' THEN 1 ELSE 0 END) as observados,
         SUM(CASE WHEN estado = 'ASIGNADO' THEN 1 ELSE 0 END) as asignados,
         SUM(CASE WHEN estado = 'RESUELTO' THEN 1 ELSE 0 END) as resueltos,
         AVG(CASE WHEN estado = 'RESUELTO' AND fecha_resolucion IS NOT NULL 
@@ -951,14 +980,15 @@ export class TicketModel {
 
     const metricsData = totalRows[0] || {};
 
-    // 2. Satisfacción promedio
+    // 2. Satisfacción promedio y cantidad de encuestas
     const [surveyRows] = await dbPool.query<RowDataPacket[]>(`
-      SELECT AVG(es.puntuacion) as avg_score 
+      SELECT AVG(es.puntuacion) as avg_score, COUNT(es.id) as total_encuestas
       FROM encuestas_satisfaccion es
       JOIN tickets t ON es.ticket_id = t.id
       ${whereModulo.replace('modulo', 't.modulo')}
     `, moduloParams);
     const avgScore = Number(surveyRows[0]?.avg_score || 0);
+    const totalEncuestas = Number(surveyRows[0]?.total_encuestas || 0);
 
     // 3. Cumplimiento SLA
     const [slaRows] = await dbPool.query<RowDataPacket[]>(`
@@ -1022,13 +1052,70 @@ export class TicketModel {
       GROUP BY urgencia
     `, moduloParams);
 
+    // 7. Tendencia mensual (creados vs resueltos, últimos 6 meses)
+    const [trendRows] = await dbPool.query<RowDataPacket[]>(`
+      SELECT
+        DATE_FORMAT(fecha_apertura, '%Y-%m') as periodo,
+        COUNT(*) as creados,
+        SUM(CASE WHEN estado = 'RESUELTO' THEN 1 ELSE 0 END) as resueltos
+      FROM tickets
+      WHERE fecha_apertura >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH)
+      ${modulo ? 'AND modulo = ?' : ''}
+      GROUP BY DATE_FORMAT(fecha_apertura, '%Y-%m')
+      ORDER BY periodo ASC
+    `, moduloParams);
+
+    const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+    const tendenciaMensual = (trendRows as RowDataPacket[]).map((r) => {
+      const [y, m] = String(r.periodo || '').split('-');
+      const mIdx = Math.max(0, Math.min(11, parseInt(m, 10) - 1));
+      return {
+        periodo: String(r.periodo),
+        label: `${monthNames[mIdx]} ${y}`,
+        creados: Number(r.creados || 0),
+        resueltos: Number(r.resueltos || 0),
+      };
+    });
+
+    // 8. Top dependencias / facultades solicitantes
+    const [depRows] = await dbPool.query<RowDataPacket[]>(`
+      SELECT
+        COALESCE(NULLIF(TRIM(u.facultad_dependencia), ''), 'Campus Universitario UNALM') as dependencia,
+        COUNT(t.id) as total
+      FROM tickets t
+      LEFT JOIN usuarios u ON t.solicitante_id = u.id
+      ${whereModulo.replace('modulo', 't.modulo')}
+      GROUP BY dependencia
+      ORDER BY total DESC
+      LIMIT 6
+    `, moduloParams);
+
+    // 9. Distribución de calificaciones CSAT (1 a 5 estrellas)
+    const [csatDistRows] = await dbPool.query<RowDataPacket[]>(`
+      SELECT
+        es.puntuacion as estrellas,
+        COUNT(*) as total
+      FROM encuestas_satisfaccion es
+      JOIN tickets t ON es.ticket_id = t.id
+      ${whereModulo.replace('modulo', 't.modulo')}
+      GROUP BY es.puntuacion
+    `, moduloParams);
+    const csatMap = new Map<number, number>();
+    (csatDistRows as RowDataPacket[]).forEach((r) => csatMap.set(Number(r.estrellas), Number(r.total)));
+    const distribucionCsat = [5, 4, 3, 2, 1].map((s) => ({
+      estrellas: s,
+      total: csatMap.get(s) || 0,
+    }));
+
     return {
       totalTickets: Number(metricsData.total || 0),
       reportados: Number(metricsData.reportados || 0),
+      observados: Number(metricsData.observados || 0),
       asignados: Number(metricsData.asignados || 0),
       resueltos: Number(metricsData.resueltos || 0),
       tiempoPromedioResolucionHoras: Number((Number(metricsData.avg_resolution_hours) || 0).toFixed(1)),
       satisfaccionPromedio: Number(avgScore.toFixed(1)),
+      totalEncuestas,
       cumplimientoSlaPorcentaje: slaPercent,
       cargaPorTecnico: techRows.map((tr) => ({
         tecnicoId: tr.tecnicoId,
@@ -1048,6 +1135,12 @@ export class TicketModel {
         urgencia: ur.urgencia,
         total: Number(ur.total || 0),
       })),
+      tendenciaMensual,
+      topDependencias: (depRows as RowDataPacket[]).map((d) => ({
+        dependencia: String(d.dependencia),
+        total: Number(d.total || 0),
+      })),
+      distribucionCsat,
     };
   }
 
